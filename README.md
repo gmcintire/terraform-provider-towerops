@@ -70,7 +70,6 @@ every scope your configuration needs:
 | `towerops_check` | `checks:read`, `checks:write` |
 | `towerops_agent` | `agents:read`, `agents:write` |
 | `towerops_integration` | `integrations:read`, `integrations:write` |
-| `towerops_coverage` | `coverages:read`, `coverages:write` |
 | `towerops_schedule` | `config:read`, `config:write` |
 | `towerops_escalation_policy` | `config:read`, `config:write` |
 | `towerops_maintenance_window` | `config:read`, `config:write` |
@@ -82,7 +81,7 @@ Tokens issued before scoping was introduced behave as full-access tokens.
 
 | Resource | Manages | Reference |
 | --- | --- | --- |
-| `towerops_organization` | Settings for the organization the token belongs to | [docs](docs/index.md) |
+| `towerops_organization` | Settings for the organization the token belongs to | [docs](docs/resources/organization.md) |
 | `towerops_site` | A physical location that groups devices | [docs](docs/resources/site.md) |
 | `towerops_device` | Network equipment, at a site or directly in the organization | [docs](docs/resources/device.md) |
 | `towerops_check` | HTTP, TCP, DNS, and ping service checks | [docs](docs/resources/check.md) |
@@ -90,8 +89,7 @@ Tokens issued before scoping was introduced behave as full-access tokens.
 | `towerops_schedule` | An on-call schedule | [docs](docs/resources/schedule.md) |
 | `towerops_escalation_policy` | An alert escalation policy | [docs](docs/resources/escalation_policy.md) |
 | `towerops_maintenance_window` | A one-off or recurring maintenance window | [docs](docs/resources/maintenance_window.md) |
-| `towerops_integration` | A third-party integration such as PagerDuty or NetBox | [docs](docs/resources/integration.md) |
-| `towerops_coverage` | An RF coverage prediction for one antenna | [docs](docs/resources/coverage.md) |
+| `towerops_integration` | A third-party integration such as PagerDuty or Splynx | [docs](docs/resources/integration.md) |
 | `towerops_webhook_endpoint` | An outbound webhook subscription | [docs](docs/resources/webhook_endpoint.md) |
 
 Every resource supports `terraform import` with the resource UUID.

@@ -213,25 +213,6 @@ resource "towerops_maintenance_window" "weekly_patching" {
 }
 ```
 
-### RF Coverage
-
-Creating a coverage enqueues an asynchronous compute job, so `status` is
-`queued` immediately after apply and becomes `ready` or `failed` once the
-worker finishes. Inputs are SI only.
-
-```terraform
-resource "towerops_coverage" "north_sector" {
-  name          = "North sector 5 GHz"
-  site_id       = towerops_site.example.id
-  antenna_slug  = "rf-elements-tp-sh-30"
-  frequency_mhz = 5800
-  tx_power_dbm  = 22.0
-  height_agl_m  = 30.0
-  azimuth_deg   = 0
-  radius_m      = 6437
-}
-```
-
 ### Outbound Webhook
 
 Requires a token with the `webhooks:manage` scope. The signing secret is

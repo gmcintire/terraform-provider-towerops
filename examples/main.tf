@@ -128,22 +128,6 @@ resource "towerops_check" "gateway_ping" {
   host       = "10.0.0.1"
 }
 
-# RF coverage prediction for one sector. Creating it enqueues a compute job,
-# so `status` reads "queued" immediately after apply and reaches "ready" once
-# the worker finishes. All inputs are SI; the API converts imperial inputs
-# before storing them, which would make every plan dirty.
-resource "towerops_coverage" "north_sector" {
-  name          = "North sector 5 GHz"
-  site_id       = towerops_site.main_office.id
-  antenna_slug  = "rf-elements-tp-sh-30"
-  frequency_mhz = 5800
-  tx_power_dbm  = 22.0
-  height_agl_m  = 30.0
-  azimuth_deg   = 0
-  downtilt_deg  = 3.0
-  radius_m      = 6437
-}
-
 # Outbound webhook subscription. Requires a token with the webhooks:manage
 # scope. Omitting `secret` makes the server generate one, returned once.
 resource "towerops_webhook_endpoint" "alerts" {
@@ -176,10 +160,6 @@ output "escalation_policy_id" {
 output "agent_token" {
   value     = towerops_agent.remote.token
   sensitive = true
-}
-
-output "coverage_status" {
-  value = towerops_coverage.north_sector.status
 }
 
 output "webhook_secret" {
