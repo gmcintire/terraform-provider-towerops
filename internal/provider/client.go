@@ -76,19 +76,29 @@ type Site struct {
 // Device represents a TowerOps device.
 //
 // The SNMPv3 passwords are write-only; the API reports whether each is set
-// through SNMPv3AuthPasswordSet and SNMPv3PrivPasswordSet.
+// through SNMPv3AuthPasswordSet and SNMPv3PrivPasswordSet. The SNMP
+// community is write-only too.
+//
+// Description and the lifecycle dates have no `omitempty`, so removing them
+// from config sends null and clears them.
 type Device struct {
 	ID                   string  `json:"id,omitempty"`
 	SiteID               *string `json:"site_id,omitempty"`
 	OrganizationID       *string `json:"organization_id,omitempty"`
 	Name                 *string `json:"name,omitempty"`
 	IPAddress            string  `json:"ip_address"`
-	Description          *string `json:"description,omitempty"`
+	Description          *string `json:"description"`
 	MonitoringEnabled    *bool   `json:"monitoring_enabled,omitempty"`
 	SNMPEnabled          *bool   `json:"snmp_enabled,omitempty"`
 	SNMPVersion          *string `json:"snmp_version,omitempty"`
 	SNMPPort             *int    `json:"snmp_port,omitempty"`
+	SNMPTransport        *string `json:"snmp_transport,omitempty"`
+	SNMPCommunity        *string `json:"snmp_community,omitempty"`
 	CheckIntervalSeconds *int    `json:"check_interval_seconds,omitempty"`
+	PingIntervalSeconds  *int    `json:"ping_interval_seconds,omitempty"`
+	PurchasedOn          *string `json:"purchased_on"`
+	WarrantyExpiresOn    *string `json:"warranty_expires_on"`
+	EOLOn                *string `json:"eol_on"`
 	DeviceRole           *string `json:"device_role,omitempty"`
 	EscalationPolicyID   *string `json:"escalation_policy_id,omitempty"`
 	// SNMPv3 fields
