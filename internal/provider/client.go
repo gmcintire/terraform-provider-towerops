@@ -141,9 +141,13 @@ type Organization struct {
 	MikrotikSSHPort     *int    `json:"mikrotik_ssh_port,omitempty"`
 	MikrotikUseSSL      *bool   `json:"mikrotik_use_ssl,omitempty"`
 	DefaultAgentTokenID *string `json:"default_agent_token_id,omitempty"`
-	AlertRouting        *string `json:"alert_routing,omitempty"`
-	InsertedAt          string  `json:"inserted_at,omitempty"`
-	UpdatedAt           string  `json:"updated_at,omitempty"`
+	WeatherUnits        *string `json:"weather_units,omitempty"`
+	TemperatureUnits    *string `json:"temperature_units,omitempty"`
+	// Write-only: accepted on update, never returned.
+	AlertRouting              *string `json:"alert_routing,omitempty"`
+	DefaultEscalationPolicyID *string `json:"default_escalation_policy_id,omitempty"`
+	InsertedAt                string  `json:"inserted_at,omitempty"`
+	UpdatedAt                 string  `json:"updated_at,omitempty"`
 }
 
 // APIError is the /api/v1 error envelope:
