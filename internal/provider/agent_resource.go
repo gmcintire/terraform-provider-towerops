@@ -6,7 +6,7 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/hashicorp/terraform-plugin-framework/diag"
+	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
@@ -138,12 +138,7 @@ func (r *AgentResource) Create(ctx context.Context, req resource.CreateRequest, 
 		data.LastIP = types.StringNull()
 	}
 
-	metadata, diags := agentMetadataToMap(ctx, created.Metadata)
-	resp.Diagnostics.Append(diags...)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-	data.Metadata = metadata
+	data.Metadata = agentMetadataToMap(created.Metadata)
 
 	// The create response carries no device_count: only the show action adds
 	// it. A freshly issued token has nothing assigned to it yet, and the
@@ -185,12 +180,7 @@ func (r *AgentResource) Read(ctx context.Context, req resource.ReadRequest, resp
 		data.LastIP = types.StringNull()
 	}
 
-	metadata, diags := agentMetadataToMap(ctx, agent.Metadata)
-	resp.Diagnostics.Append(diags...)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-	data.Metadata = metadata
+	data.Metadata = agentMetadataToMap(agent.Metadata)
 
 	if agent.DeviceCount != nil {
 		data.DeviceCount = types.Int64Value(int64(*agent.DeviceCount))
@@ -236,9 +226,9 @@ func (r *AgentResource) ImportState(ctx context.Context, req resource.ImportStat
 // agent metadata into a map of strings. Nested and non-string values keep
 // their JSON encoding so nothing is lost, and absent metadata becomes a null
 // map rather than an empty one.
-func agentMetadataToMap(ctx context.Context, metadata map[string]any) (types.Map, diag.Diagnostics) {
+func agentMetadataToMap(metadata map[string]any) types.Map {
 	if len(metadata) == 0 {
-		return types.MapNull(types.StringType), nil
+		return types.MapNull(types.StringType)
 	}
 
 	flat := make(map[string]string, len(metadata))
@@ -258,5 +248,9 @@ func agentMetadataToMap(ctx context.Context, metadata map[string]any) (types.Map
 		}
 	}
 
-	return types.MapValueFrom(ctx, types.StringType, flat)
+	values := make(map[string]attr.Value, len(flat))
+	for key, value := range flat {
+		values[key] = types.StringValue(value)
+	}
+	return types.MapValueMust(types.StringType, values)
 }

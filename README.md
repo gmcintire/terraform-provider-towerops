@@ -13,7 +13,7 @@ Terraform provider for managing [TowerOps](https://towerops.net) resources.
 terraform {
   required_providers {
     towerops = {
-      source  = "towerops/towerops"
+      source  = "gmcintire/towerops"
       version = "~> 0.1"
     }
   }
@@ -100,7 +100,7 @@ Every resource supports `terraform import` with the resource UUID.
 terraform {
   required_providers {
     towerops = {
-      source  = "towerops/towerops"
+      source  = "gmcintire/towerops"
       version = "~> 0.1"
     }
   }

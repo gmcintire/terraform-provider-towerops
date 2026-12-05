@@ -38,7 +38,7 @@ resource "towerops_maintenance_window" "test" {
 }
 `
 
-	resource.Test(t, resource.TestCase{
+	resource.UnitTest(t, resource.TestCase{
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories(api.URL()),
 		Steps: []resource.TestStep{
 			{
