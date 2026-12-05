@@ -383,13 +383,23 @@ func (c *Client) DeleteSchedule(id string) error {
 	return err
 }
 
-// EscalationPolicyAPI represents a TowerOps escalation policy.
+// Description, ack_repage_minutes and minimum_severity have no
+// `omitempty`, so removing them from config sends null and clears them.
+// handoff_notifications_mode is write-only.
 type EscalationPolicyAPI struct {
-	ID          string  `json:"id,omitempty"`
-	Name        string  `json:"name"`
-	Description *string `json:"description,omitempty"`
-	RepeatCount *int    `json:"repeat_count,omitempty"`
-	InsertedAt  string  `json:"inserted_at,omitempty"`
+	ID                       string    `json:"id,omitempty"`
+	Name                     string    `json:"name"`
+	Description              *string   `json:"description"`
+	RepeatCount              *int      `json:"repeat_count,omitempty"`
+	AckRepageMinutes         *int      `json:"ack_repage_minutes"`
+	MinimumSeverity          *int      `json:"minimum_severity"`
+	RoutingOrder             *int      `json:"routing_order,omitempty"`
+	SiteIDs                  *[]string `json:"site_ids,omitempty"`
+	DeviceRoles              *[]string `json:"device_roles,omitempty"`
+	AlertTypes               *[]string `json:"alert_types,omitempty"`
+	CheckTypes               *[]string `json:"check_types,omitempty"`
+	HandoffNotificationsMode *string   `json:"handoff_notifications_mode,omitempty"`
+	InsertedAt               string    `json:"inserted_at,omitempty"`
 }
 
 // CreateEscalationPolicy creates a new escalation policy.
@@ -531,19 +541,24 @@ func (c *Client) DeleteIntegration(id string) error {
 	return err
 }
 
-// MaintenanceWindowAPI represents a TowerOps maintenance window.
+// Reason, recurrence_rule and public_title have no `omitempty`, so
+// removing them from config sends null and clears them.
 type MaintenanceWindowAPI struct {
-	ID             string  `json:"id,omitempty"`
-	Name           string  `json:"name"`
-	Reason         *string `json:"reason,omitempty"`
-	StartsAt       string  `json:"starts_at"`
-	EndsAt         string  `json:"ends_at"`
-	Recurring      *bool   `json:"recurring,omitempty"`
-	RecurrenceRule *string `json:"recurrence_rule,omitempty"`
-	SuppressAlerts *bool   `json:"suppress_alerts,omitempty"`
-	SiteID         *string `json:"site_id,omitempty"`
-	DeviceID       *string `json:"device_id,omitempty"`
-	InsertedAt     string  `json:"inserted_at,omitempty"`
+	ID                   string  `json:"id,omitempty"`
+	Name                 string  `json:"name"`
+	Reason               *string `json:"reason"`
+	StartsAt             string  `json:"starts_at"`
+	EndsAt               string  `json:"ends_at"`
+	Recurring            *bool   `json:"recurring,omitempty"`
+	RecurrenceRule       *string `json:"recurrence_rule"`
+	Timezone             *string `json:"timezone,omitempty"`
+	SuppressAlerts       *bool   `json:"suppress_alerts,omitempty"`
+	ExcludeFromUptime    *bool   `json:"exclude_from_uptime,omitempty"`
+	AnnounceOnStatusPage *bool   `json:"announce_on_status_page,omitempty"`
+	PublicTitle          *string `json:"public_title"`
+	SiteID               *string `json:"site_id,omitempty"`
+	DeviceID             *string `json:"device_id,omitempty"`
+	InsertedAt           string  `json:"inserted_at,omitempty"`
 }
 
 // CreateMaintenanceWindow creates a new maintenance window.
