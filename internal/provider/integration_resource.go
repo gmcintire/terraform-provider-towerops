@@ -4,11 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sort"
 
+	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/int64planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/types"
@@ -28,11 +31,31 @@ type IntegrationResourceModel struct {
 	ProviderType        types.String `tfsdk:"provider_type"`
 	Enabled             types.Bool   `tfsdk:"enabled"`
 	SyncIntervalMinutes types.Int64  `tfsdk:"sync_interval_minutes"`
+	APIKey              types.String `tfsdk:"api_key"`
+	APISecret           types.String `tfsdk:"api_secret"`
+	APIToken            types.String `tfsdk:"api_token"`
+	ClientID            types.String `tfsdk:"client_id"`
+	ClientSecret        types.String `tfsdk:"client_secret"`
+	APIURL              types.String `tfsdk:"api_url"`
+	InstanceURL         types.String `tfsdk:"instance_url"`
+	WebhookToken        types.String `tfsdk:"webhook_token"`
+	WebhookKey          types.String `tfsdk:"webhook_key"`
+	Config              types.Map    `tfsdk:"config"`
 	LastSyncedAt        types.String `tfsdk:"last_synced_at"`
 	LastSyncStatus      types.String `tfsdk:"last_sync_status"`
 	LastSyncMessage     types.String `tfsdk:"last_sync_message"`
 	InsertedAt          types.String `tfsdk:"inserted_at"`
 	UpdatedAt           types.String `tfsdk:"updated_at"`
+}
+
+// integrationCredential is a write-only vendor credential attribute. The
+// API never returns credentials, so state keeps the configured value.
+func integrationCredential(description string, sensitive bool) schema.StringAttribute {
+	return schema.StringAttribute{
+		Description: description + " Write-only: the API never returns it, so Terraform cannot detect out-of-band changes.",
+		Optional:    true,
+		Sensitive:   sensitive,
+	}
 }
 
 // NewIntegrationResource creates a new integration resource.
@@ -56,7 +79,7 @@ func (r *IntegrationResource) Schema(ctx context.Context, req resource.SchemaReq
 				},
 			},
 			"provider_type": schema.StringAttribute{
-				Description: "The integration provider type (e.g. pagerduty, slack, webhook).",
+				Description: "The integration provider: preseem, gaiia, pagerduty, quo, sonar, splynx, visp, mikrotik, inbound_alerts, connectwise, halo, telnyx or twilio.",
 				Required:    true,
 			},
 			"enabled": schema.BoolAttribute{
@@ -66,17 +89,27 @@ func (r *IntegrationResource) Schema(ctx context.Context, req resource.SchemaReq
 				Default:     booldefault.StaticBool(true),
 			},
 			"sync_interval_minutes": schema.Int64Attribute{
-				Description: "How often the integration syncs, in minutes.",
+				Description: "How often the integration syncs, in minutes. Unset keeps the server's value.",
+				Optional:    true,
+				Computed:    true,
+				PlanModifiers: []planmodifier.Int64{
+					int64planmodifier.UseStateForUnknown(),
+				},
+			},
+			"api_key":       integrationCredential("Vendor API key.", true),
+			"api_secret":    integrationCredential("Vendor API secret, for key and secret providers such as Splynx.", true),
+			"api_token":     integrationCredential("Vendor API token, for token providers such as Sonar.", true),
+			"client_id":     integrationCredential("OAuth client ID, for client-credentials providers such as Halo.", false),
+			"client_secret": integrationCredential("OAuth client secret, for client-credentials providers such as Halo.", true),
+			"api_url":       integrationCredential("Vendor API base URL. Stored on whichever URL field the provider's client reads.", false),
+			"instance_url":  integrationCredential("Vendor instance URL, for providers that name it instance_url.", false),
+			"webhook_token": integrationCredential("Shared secret a MikroTik router presents in the X-TowerOps-Token header.", true),
+			"webhook_key":   integrationCredential("Inbound webhook signing key.", true),
+			"config": schema.MapAttribute{
+				Description: "Provider-specific switches: write_back_notes, include_identifiers, vendor_credit, import_adopt_names. Merged over the stored switches. Write-only.",
+				ElementType: types.BoolType,
 				Optional:    true,
 			},
-			// `credentials` is deliberately absent. The integrations controller
-			// filters request attributes through an allowlist of provider,
-			// enabled, config, api_key, api_url and sync_interval_minutes, so a
-			// `credentials` key is dropped before `Integration.changeset/2`
-			// runs, and config, api_key and api_url are then dropped again
-			// because the changeset casts `settings`. Exposing an attribute the
-			// API cannot honour would promise a secret was stored when it was
-			// not. Configure integration credentials in the TowerOps UI.
 			"inserted_at": schema.StringAttribute{
 				Description: "The timestamp when the integration was created.",
 				Computed:    true,
@@ -129,18 +162,9 @@ func (r *IntegrationResource) Create(ctx context.Context, req resource.CreateReq
 		return
 	}
 
-	integration := integrationRequest{
-		Provider: data.ProviderType.ValueString(),
-	}
-
-	if !data.Enabled.IsNull() && !data.Enabled.IsUnknown() {
-		enabled := data.Enabled.ValueBool()
-		integration.Enabled = &enabled
-	}
-
-	if !data.SyncIntervalMinutes.IsNull() && !data.SyncIntervalMinutes.IsUnknown() {
-		interval := int(data.SyncIntervalMinutes.ValueInt64())
-		integration.SyncIntervalMinutes = &interval
+	integration := buildIntegrationFromModel(ctx, &data, &resp.Diagnostics)
+	if resp.Diagnostics.HasError() {
+		return
 	}
 
 	created, err := r.client.CreateIntegration(integration)
@@ -149,20 +173,7 @@ func (r *IntegrationResource) Create(ctx context.Context, req resource.CreateReq
 		return
 	}
 
-	data.ID = types.StringValue(created.ID)
-	data.InsertedAt = types.StringValue(created.InsertedAt)
-	data.UpdatedAt = types.StringValue(created.UpdatedAt)
-	data.LastSyncedAt = integrationOptionalString(created.LastSyncedAt)
-	data.LastSyncStatus = integrationOptionalString(created.LastSyncStatus)
-	data.LastSyncMessage = integrationOptionalString(created.LastSyncMessage)
-
-	// enabled carries a default, so its planned value is always known, and
-	// sync_interval_minutes is optional without a default, so its state has to
-	// match the configuration exactly. Neither may be taken from the response
-	// unless the plan left it unset. Read is where drift surfaces.
-	if (data.Enabled.IsNull() || data.Enabled.IsUnknown()) && created.Enabled != nil {
-		data.Enabled = types.BoolValue(*created.Enabled)
-	}
+	applyIntegrationToModel(&data, created)
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
 }
@@ -185,82 +196,39 @@ func (r *IntegrationResource) Read(ctx context.Context, req resource.ReadRequest
 		return
 	}
 
-	data.ProviderType = types.StringValue(integration.Provider)
-	data.InsertedAt = types.StringValue(integration.InsertedAt)
-	data.UpdatedAt = types.StringValue(integration.UpdatedAt)
-	data.LastSyncedAt = integrationOptionalString(integration.LastSyncedAt)
-	data.LastSyncStatus = integrationOptionalString(integration.LastSyncStatus)
-	data.LastSyncMessage = integrationOptionalString(integration.LastSyncMessage)
-
-	if integration.Enabled != nil {
-		data.Enabled = types.BoolValue(*integration.Enabled)
-	}
-	if integration.SyncIntervalMinutes != nil {
-		data.SyncIntervalMinutes = types.Int64Value(int64(*integration.SyncIntervalMinutes))
-	} else {
-		data.SyncIntervalMinutes = types.Int64Null()
-	}
+	applyIntegrationToModel(&data, integration)
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
 }
 
 func (r *IntegrationResource) Update(ctx context.Context, req resource.UpdateRequest, resp *resource.UpdateResponse) {
-	var data IntegrationResourceModel
+	var data, prior IntegrationResourceModel
 
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &data)...)
+	resp.Diagnostics.Append(req.State.Get(ctx, &prior)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
 
-	integration := integrationRequest{
-		Provider: data.ProviderType.ValueString(),
-	}
-
-	if !data.Enabled.IsNull() && !data.Enabled.IsUnknown() {
-		enabled := data.Enabled.ValueBool()
-		integration.Enabled = &enabled
-	}
-
-	if !data.SyncIntervalMinutes.IsNull() && !data.SyncIntervalMinutes.IsUnknown() {
-		interval := int(data.SyncIntervalMinutes.ValueInt64())
-		integration.SyncIntervalMinutes = &interval
+	integration := buildIntegrationFromModel(ctx, &data, &resp.Diagnostics)
+	applyIntegrationRemovals(ctx, &prior, &data, &integration, &resp.Diagnostics)
+	if resp.Diagnostics.HasError() {
+		return
 	}
 
 	updated, err := r.client.UpdateIntegration(data.ID.ValueString(), integration)
-	if err != nil {
-		if errors.Is(err, ErrNotFound) {
-			created, createErr := r.client.CreateIntegration(integration)
-			if createErr != nil {
-				resp.Diagnostics.AddError("Failed to create integration (after 404 on update)", createErr.Error())
-				return
-			}
-			data.ID = types.StringValue(created.ID)
-			data.InsertedAt = types.StringValue(created.InsertedAt)
-			data.UpdatedAt = types.StringValue(created.UpdatedAt)
-			data.LastSyncedAt = integrationOptionalString(created.LastSyncedAt)
-			data.LastSyncStatus = integrationOptionalString(created.LastSyncStatus)
-			data.LastSyncMessage = integrationOptionalString(created.LastSyncMessage)
-			if (data.Enabled.IsNull() || data.Enabled.IsUnknown()) && created.Enabled != nil {
-				data.Enabled = types.BoolValue(*created.Enabled)
-			}
-			resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
+	if errors.Is(err, ErrNotFound) {
+		updated, err = r.client.CreateIntegration(integration)
+		if err != nil {
+			resp.Diagnostics.AddError("Failed to create integration (after 404 on update)", err.Error())
 			return
 		}
+	} else if err != nil {
 		resp.Diagnostics.AddError("Failed to update integration", err.Error())
 		return
 	}
 
-	data.UpdatedAt = types.StringValue(updated.UpdatedAt)
-	data.LastSyncedAt = integrationOptionalString(updated.LastSyncedAt)
-	data.LastSyncStatus = integrationOptionalString(updated.LastSyncStatus)
-	data.LastSyncMessage = integrationOptionalString(updated.LastSyncMessage)
-
-	// provider_type and sync_interval_minutes already hold their planned
-	// values, which are authoritative after apply, so only the defaulted
-	// boolean falls back to the response.
-	if (data.Enabled.IsNull() || data.Enabled.IsUnknown()) && updated.Enabled != nil {
-		data.Enabled = types.BoolValue(*updated.Enabled)
-	}
+	applyIntegrationToModel(&data, updated)
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
 }
@@ -284,11 +252,87 @@ func (r *IntegrationResource) ImportState(ctx context.Context, req resource.Impo
 	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
 }
 
-// integrationOptionalString maps a field the API may omit onto a computed
-// string attribute, which must always end up known.
-func integrationOptionalString(value *string) types.String {
-	if value == nil {
-		return types.StringNull()
+// buildIntegrationFromModel converts the Terraform model to the API
+// request body, credentials included.
+func buildIntegrationFromModel(ctx context.Context, data *IntegrationResourceModel, diags *diag.Diagnostics) integrationWithCredentials {
+	integration := integrationWithCredentials{
+		Provider:            data.ProviderType.ValueString(),
+		Enabled:             boolPtr(data.Enabled),
+		SyncIntervalMinutes: intPtr(data.SyncIntervalMinutes),
+		APIKey:              stringPtr(data.APIKey),
+		APISecret:           stringPtr(data.APISecret),
+		APIToken:            stringPtr(data.APIToken),
+		ClientID:            stringPtr(data.ClientID),
+		ClientSecret:        stringPtr(data.ClientSecret),
+		APIURL:              stringPtr(data.APIURL),
+		InstanceURL:         stringPtr(data.InstanceURL),
+		WebhookToken:        stringPtr(data.WebhookToken),
+		WebhookKey:          stringPtr(data.WebhookKey),
 	}
-	return types.StringValue(*value)
+
+	if !data.Config.IsNull() && !data.Config.IsUnknown() {
+		config := map[string]bool{}
+		diags.Append(data.Config.ElementsAs(ctx, &config, false)...)
+		integration.Config = config
+	}
+
+	return integration
+}
+
+// integrationCredentials maps each credential's API key to its model value.
+func integrationCredentials(data *IntegrationResourceModel) map[string]types.String {
+	return map[string]types.String{
+		"api_key":       data.APIKey,
+		"api_secret":    data.APISecret,
+		"api_token":     data.APIToken,
+		"client_id":     data.ClientID,
+		"client_secret": data.ClientSecret,
+		"api_url":       data.APIURL,
+		"instance_url":  data.InstanceURL,
+		"webhook_token": data.WebhookToken,
+		"webhook_key":   data.WebhookKey,
+	}
+}
+
+// applyIntegrationRemovals makes removals from config reach the server.
+// The API keeps any credential or switch the request omits, so a credential
+// that was in state and is now unset is sent as null, and a removed config
+// switch is sent as false.
+func applyIntegrationRemovals(ctx context.Context, prior, plan *IntegrationResourceModel, integration *integrationWithCredentials, diags *diag.Diagnostics) {
+	planned := integrationCredentials(plan)
+	for key, old := range integrationCredentials(prior) {
+		if !old.IsNull() && planned[key].IsNull() {
+			integration.Clear = append(integration.Clear, key)
+		}
+	}
+	sort.Strings(integration.Clear)
+
+	if prior.Config.IsNull() || prior.Config.IsUnknown() || plan.Config.IsUnknown() {
+		return
+	}
+	old := map[string]bool{}
+	diags.Append(prior.Config.ElementsAs(ctx, &old, false)...)
+	for key := range old {
+		if _, kept := integration.Config[key]; kept {
+			continue
+		}
+		if integration.Config == nil {
+			integration.Config = map[string]bool{}
+		}
+		integration.Config[key] = false
+	}
+}
+
+// applyIntegrationToModel maps an API response onto the model. Credentials
+// and config are write-only, so they keep their configured values.
+func applyIntegrationToModel(data *IntegrationResourceModel, integration *Integration) {
+	data.ID = types.StringValue(integration.ID)
+	data.ProviderType = types.StringValue(integration.Provider)
+	data.InsertedAt = types.StringValue(integration.InsertedAt)
+	data.Enabled = computedBool(data.Enabled, integration.Enabled)
+	data.SyncIntervalMinutes = computedInt(data.SyncIntervalMinutes, integration.SyncIntervalMinutes)
+	data.LastSyncedAt = stringValue(integration.LastSyncedAt)
+	data.LastSyncStatus = stringValue(integration.LastSyncStatus)
+	data.LastSyncMessage = stringValue(integration.LastSyncMessage)
+	data.UpdatedAt = types.StringValue(integration.UpdatedAt)
 }

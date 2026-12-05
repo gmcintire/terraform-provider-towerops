@@ -496,19 +496,47 @@ type Integration struct {
 
 // integrationRequest is the create and update body for an integration.
 //
-// The controller's attribute allowlist is provider, enabled, config, api_key,
-// api_url and sync_interval_minutes, and its changeset then casts only
-// provider, enabled, settings and sync_interval_minutes. Those three fields
-// below are therefore the entire settable surface over REST today.
-type integrationRequest struct {
-	Provider            string `json:"provider"`
-	Enabled             *bool  `json:"enabled,omitempty"`
-	SyncIntervalMinutes *int   `json:"sync_interval_minutes,omitempty"`
+// integrationWithCredentials is the create/update request body. The API
+// reads vendor credentials as top-level keys and never returns them, so
+// each one is omitted when nil to keep the stored secret. Credentials named
+// in Clear are sent as explicit null, which the API reads as "delete".
+type integrationWithCredentials struct {
+	Provider            string          `json:"provider"`
+	Enabled             *bool           `json:"enabled,omitempty"`
+	SyncIntervalMinutes *int            `json:"sync_interval_minutes,omitempty"`
+	APIKey              *string         `json:"api_key,omitempty"`
+	APISecret           *string         `json:"api_secret,omitempty"`
+	APIToken            *string         `json:"api_token,omitempty"`
+	ClientID            *string         `json:"client_id,omitempty"`
+	ClientSecret        *string         `json:"client_secret,omitempty"`
+	APIURL              *string         `json:"api_url,omitempty"`
+	InstanceURL         *string         `json:"instance_url,omitempty"`
+	WebhookToken        *string         `json:"webhook_token,omitempty"`
+	WebhookKey          *string         `json:"webhook_key,omitempty"`
+	Config              map[string]bool `json:"config,omitempty"`
+	Clear               []string        `json:"-"`
+}
+
+// MarshalJSON adds an explicit null for each credential in Clear.
+func (i integrationWithCredentials) MarshalJSON() ([]byte, error) {
+	type plain integrationWithCredentials
+	raw, err := json.Marshal(plain(i))
+	if err != nil || len(i.Clear) == 0 {
+		return raw, err
+	}
+	fields := map[string]json.RawMessage{}
+	if err := json.Unmarshal(raw, &fields); err != nil {
+		return nil, err
+	}
+	for _, key := range i.Clear {
+		fields[key] = json.RawMessage("null")
+	}
+	return json.Marshal(fields)
 }
 
 // CreateIntegration creates a new integration.
-func (c *Client) CreateIntegration(integration integrationRequest) (*Integration, error) {
-	body := map[string]integrationRequest{"integration": integration}
+func (c *Client) CreateIntegration(integration integrationWithCredentials) (*Integration, error) {
+	body := map[string]integrationWithCredentials{"integration": integration}
 	respBody, err := c.doRequest(http.MethodPost, "/api/v1/integrations", body)
 	if err != nil {
 		return nil, err
@@ -526,8 +554,8 @@ func (c *Client) GetIntegration(id string) (*Integration, error) {
 }
 
 // UpdateIntegration updates an existing integration.
-func (c *Client) UpdateIntegration(id string, integration integrationRequest) (*Integration, error) {
-	body := map[string]integrationRequest{"integration": integration}
+func (c *Client) UpdateIntegration(id string, integration integrationWithCredentials) (*Integration, error) {
+	body := map[string]integrationWithCredentials{"integration": integration}
 	respBody, err := c.doRequest(http.MethodPatch, "/api/v1/integrations/"+id, body)
 	if err != nil {
 		return nil, err
