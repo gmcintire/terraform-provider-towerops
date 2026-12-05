@@ -30,7 +30,7 @@ func TestProvider_Schema(t *testing.T) {
 	}))
 	defer server.Close()
 
-	resource.Test(t, resource.TestCase{
+	resource.UnitTest(t, resource.TestCase{
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories(server.URL),
 		Steps: []resource.TestStep{
 			{
@@ -43,7 +43,7 @@ func TestProvider_Schema(t *testing.T) {
 func TestProvider_MissingToken(t *testing.T) {
 	t.Parallel()
 
-	resource.Test(t, resource.TestCase{
+	resource.UnitTest(t, resource.TestCase{
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories(""),
 		Steps: []resource.TestStep{
 			{
@@ -65,7 +65,7 @@ resource "towerops_site" "test" {
 func TestProvider_EmptyToken(t *testing.T) {
 	t.Parallel()
 
-	resource.Test(t, resource.TestCase{
+	resource.UnitTest(t, resource.TestCase{
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories(""),
 		Steps: []resource.TestStep{
 			{

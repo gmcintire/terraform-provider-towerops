@@ -117,7 +117,7 @@ func TestAccDeviceResource_basic(t *testing.T) {
 	}))
 	defer server.Close()
 
-	resource.Test(t, resource.TestCase{
+	resource.UnitTest(t, resource.TestCase{
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories(server.URL),
 		Steps: []resource.TestStep{
 			{
@@ -168,7 +168,7 @@ func TestAccDeviceResource_withAllAttributes(t *testing.T) {
 	}))
 	defer server.Close()
 
-	resource.Test(t, resource.TestCase{
+	resource.UnitTest(t, resource.TestCase{
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories(server.URL),
 		Steps: []resource.TestStep{
 			{
@@ -222,7 +222,7 @@ func TestAccDeviceResource_writeOnlySNMPv3Passwords(t *testing.T) {
 	}))
 	defer server.Close()
 
-	resource.Test(t, resource.TestCase{
+	resource.UnitTest(t, resource.TestCase{
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories(server.URL),
 		Steps: []resource.TestStep{
 			{
@@ -270,7 +270,7 @@ func TestAccDeviceResource_update(t *testing.T) {
 	}))
 	defer server.Close()
 
-	resource.Test(t, resource.TestCase{
+	resource.UnitTest(t, resource.TestCase{
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories(server.URL),
 		Steps: []resource.TestStep{
 			{
@@ -330,7 +330,7 @@ func TestAccDeviceResource_recreateOn404(t *testing.T) {
 	}))
 	defer server.Close()
 
-	resource.Test(t, resource.TestCase{
+	resource.UnitTest(t, resource.TestCase{
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories(server.URL),
 		Steps: []resource.TestStep{
 			{
@@ -380,7 +380,7 @@ func TestAccDeviceResource_importState(t *testing.T) {
 	}))
 	defer server.Close()
 
-	resource.Test(t, resource.TestCase{
+	resource.UnitTest(t, resource.TestCase{
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories(server.URL),
 		Steps: []resource.TestStep{
 			{
@@ -465,7 +465,7 @@ func TestAccDeviceResource_createError(t *testing.T) {
 	}))
 	defer server.Close()
 
-	resource.Test(t, resource.TestCase{
+	resource.UnitTest(t, resource.TestCase{
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories(server.URL),
 		Steps: []resource.TestStep{
 			{
@@ -504,7 +504,7 @@ func TestAccDeviceResource_updateError(t *testing.T) {
 	}))
 	defer server.Close()
 
-	resource.Test(t, resource.TestCase{
+	resource.UnitTest(t, resource.TestCase{
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories(server.URL),
 		Steps: []resource.TestStep{
 			{
@@ -543,7 +543,7 @@ func TestAccDeviceResource_deleteError(t *testing.T) {
 	}))
 	defer server.Close()
 
-	resource.Test(t, resource.TestCase{
+	resource.UnitTest(t, resource.TestCase{
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories(server.URL),
 		Steps: []resource.TestStep{
 			{
@@ -606,7 +606,7 @@ func TestAccDeviceResource_recreateOn404_createError(t *testing.T) {
 	}))
 	defer server.Close()
 
-	resource.Test(t, resource.TestCase{
+	resource.UnitTest(t, resource.TestCase{
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories(server.URL),
 		Steps: []resource.TestStep{
 			{

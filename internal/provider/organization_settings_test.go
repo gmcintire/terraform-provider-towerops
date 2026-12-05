@@ -19,7 +19,7 @@ func TestAccOrganizationResource_settings(t *testing.T) {
 	}, "snmp_community", "snmpv3_auth_password", "snmpv3_priv_password", "mikrotik_password",
 		"default_escalation_policy_id", "alert_routing")
 
-	resource.Test(t, resource.TestCase{
+	resource.UnitTest(t, resource.TestCase{
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories(api.URL()),
 		Steps: []resource.TestStep{
 			{

@@ -28,7 +28,7 @@ resource "towerops_integration" "test" {
 `
 	}
 
-	resource.Test(t, resource.TestCase{
+	resource.UnitTest(t, resource.TestCase{
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories(api.URL()),
 		Steps: []resource.TestStep{
 			{
@@ -93,7 +93,7 @@ resource "towerops_integration" "test" {
 }
 `
 
-	resource.Test(t, resource.TestCase{
+	resource.UnitTest(t, resource.TestCase{
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories(api.URL()),
 		Steps: []resource.TestStep{
 			{Config: full},
