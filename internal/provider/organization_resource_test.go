@@ -66,7 +66,7 @@ func TestAccOrganizationResource_basic(t *testing.T) {
 	}))
 	defer server.Close()
 
-	resource.Test(t, resource.TestCase{
+	resource.UnitTest(t, resource.TestCase{
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories(server.URL),
 		Steps: []resource.TestStep{
 			{
@@ -114,7 +114,7 @@ func TestAccOrganizationResource_update(t *testing.T) {
 	}))
 	defer server.Close()
 
-	resource.Test(t, resource.TestCase{
+	resource.UnitTest(t, resource.TestCase{
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories(server.URL),
 		Steps: []resource.TestStep{
 			{
@@ -188,7 +188,7 @@ func TestAccOrganizationResource_writeOnlySecrets(t *testing.T) {
 	}))
 	defer server.Close()
 
-	resource.Test(t, resource.TestCase{
+	resource.UnitTest(t, resource.TestCase{
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories(server.URL),
 		Steps: []resource.TestStep{
 			{

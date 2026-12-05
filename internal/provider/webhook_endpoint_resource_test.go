@@ -98,7 +98,7 @@ func TestAccWebhookEndpointResource_configuredSecretSurvivesRead(t *testing.T) {
 	}))
 	defer server.Close()
 
-	resource.Test(t, resource.TestCase{
+	resource.UnitTest(t, resource.TestCase{
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories(server.URL),
 		Steps: []resource.TestStep{
 			{
@@ -185,7 +185,7 @@ func TestAccWebhookEndpointResource_generatedSecret(t *testing.T) {
 	}))
 	defer server.Close()
 
-	resource.Test(t, resource.TestCase{
+	resource.UnitTest(t, resource.TestCase{
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories(server.URL),
 		Steps: []resource.TestStep{
 			{
@@ -250,7 +250,7 @@ func TestAccWebhookEndpointResource_updateEvents(t *testing.T) {
 	}))
 	defer server.Close()
 
-	resource.Test(t, resource.TestCase{
+	resource.UnitTest(t, resource.TestCase{
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories(server.URL),
 		Steps: []resource.TestStep{
 			{
@@ -294,7 +294,7 @@ func TestAccWebhookEndpointResource_insufficientScope(t *testing.T) {
 	}))
 	defer server.Close()
 
-	resource.Test(t, resource.TestCase{
+	resource.UnitTest(t, resource.TestCase{
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories(server.URL),
 		Steps: []resource.TestStep{
 			{

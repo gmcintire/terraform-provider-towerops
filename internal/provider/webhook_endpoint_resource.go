@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/hashicorp/terraform-plugin-framework/attr"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
@@ -189,12 +190,7 @@ func (r *WebhookEndpointResource) Read(ctx context.Context, req resource.ReadReq
 		data.Name = types.StringNull()
 	}
 
-	events, diags := webhookEndpointEvents(ctx, endpoint)
-	resp.Diagnostics.Append(diags...)
-	if resp.Diagnostics.HasError() {
-		return
-	}
-	data.Events = events
+	data.Events = webhookEndpointEvents(endpoint)
 
 	// The secret is deliberately left untouched. A show response never carries
 	// it, so copying the response would wipe the value the practitioner
@@ -351,9 +347,13 @@ func webhookEndpointActive(endpoint *WebhookEndpoint) types.Bool {
 }
 
 // webhookEndpointEvents converts the API event list to a Terraform list.
-func webhookEndpointEvents(ctx context.Context, endpoint *WebhookEndpoint) (types.List, diag.Diagnostics) {
+func webhookEndpointEvents(endpoint *WebhookEndpoint) types.List {
 	if endpoint.Events == nil {
-		return types.ListNull(types.StringType), nil
+		return types.ListNull(types.StringType)
 	}
-	return types.ListValueFrom(ctx, types.StringType, endpoint.Events)
+	events := make([]attr.Value, len(endpoint.Events))
+	for i, event := range endpoint.Events {
+		events[i] = types.StringValue(event)
+	}
+	return types.ListValueMust(types.StringType, events)
 }
