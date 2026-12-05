@@ -1,7 +1,7 @@
 terraform {
   required_providers {
     towerops = {
-      source = "towerops-app/towerops"
+      source = "gmcintire/towerops"
     }
   }
 }
