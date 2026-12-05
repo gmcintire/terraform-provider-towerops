@@ -28,7 +28,6 @@ resources in your configuration need:
 | `towerops_check` | `checks:read`, `checks:write` |
 | `towerops_agent` | `agents:read`, `agents:write` |
 | `towerops_integration` | `integrations:read`, `integrations:write` |
-| `towerops_coverage` | `coverages:read`, `coverages:write` |
 | `towerops_schedule` | `config:read`, `config:write` |
 | `towerops_escalation_policy` | `config:read`, `config:write` |
 | `towerops_maintenance_window` | `config:read`, `config:write` |
