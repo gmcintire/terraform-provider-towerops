@@ -54,7 +54,7 @@ rejected apply reports for example
 terraform {
   required_providers {
     towerops = {
-      source  = "towerops/towerops"
+      source  = "towerops-app/towerops"
       version = "~> 0.1"
     }
   }

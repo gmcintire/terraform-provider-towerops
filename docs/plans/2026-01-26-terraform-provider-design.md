@@ -17,7 +17,7 @@ A Terraform provider for managing TowerOps resources (Sites and Devices) via the
 terraform {
   required_providers {
     towerops = {
-      source = "towerops/towerops"
+      source = "towerops-app/towerops"
     }
   }
 }

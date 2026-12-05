@@ -1,4 +1,4 @@
-module github.com/towerops/terraform-provider-towerops
+module github.com/towerops-app/terraform-provider-towerops
 
 go 1.26.0
 
