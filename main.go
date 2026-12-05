@@ -4,8 +4,8 @@ import (
 	"context"
 	"log"
 
+	"github.com/gmcintire/terraform-provider-towerops/internal/provider"
 	"github.com/hashicorp/terraform-plugin-framework/providerserver"
-	"github.com/towerops/terraform-provider-towerops/internal/provider"
 )
 
 var version = "dev"
@@ -15,7 +15,7 @@ var fatalLog = log.Fatal
 
 func main() {
 	opts := providerserver.ServeOpts{
-		Address: "registry.terraform.io/towerops/towerops",
+		Address: "registry.terraform.io/gmcintire/towerops",
 	}
 
 	err := serveProvider(context.Background(), provider.New(version), opts)

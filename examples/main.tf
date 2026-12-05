@@ -1,7 +1,7 @@
 terraform {
   required_providers {
     towerops = {
-      source = "towerops/towerops"
+      source = "gmcintire/towerops"
     }
   }
 }

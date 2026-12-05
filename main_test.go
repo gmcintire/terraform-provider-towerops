@@ -24,7 +24,7 @@ func TestMainServeSuccess(t *testing.T) {
 		if providerFunc() == nil {
 			t.Errorf("provider factory returned nil")
 		}
-		if opts.Address != "registry.terraform.io/towerops/towerops" {
+		if opts.Address != "registry.terraform.io/gmcintire/towerops" {
 			t.Errorf("unexpected provider address: %q", opts.Address)
 		}
 		return nil
