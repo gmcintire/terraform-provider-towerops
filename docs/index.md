@@ -28,7 +28,6 @@ resources in your configuration need:
 | `towerops_check` | `checks:read`, `checks:write` |
 | `towerops_agent` | `agents:read`, `agents:write` |
 | `towerops_integration` | `integrations:read`, `integrations:write` |
-| `towerops_coverage` | `coverages:read`, `coverages:write` |
 | `towerops_schedule` | `config:read`, `config:write` |
 | `towerops_escalation_policy` | `config:read`, `config:write` |
 | `towerops_maintenance_window` | `config:read`, `config:write` |
@@ -211,25 +210,6 @@ resource "towerops_maintenance_window" "weekly_patching" {
   ends_at         = "2026-03-01T05:00:00Z"
   recurring       = true
   recurrence_rule = "FREQ=WEEKLY;BYDAY=SU"
-}
-```
-
-### RF Coverage
-
-Creating a coverage enqueues an asynchronous compute job, so `status` is
-`queued` immediately after apply and becomes `ready` or `failed` once the
-worker finishes. Inputs are SI only.
-
-```terraform
-resource "towerops_coverage" "north_sector" {
-  name          = "North sector 5 GHz"
-  site_id       = towerops_site.example.id
-  antenna_slug  = "rf-elements-tp-sh-30"
-  frequency_mhz = 5800
-  tx_power_dbm  = 22.0
-  height_agl_m  = 30.0
-  azimuth_deg   = 0
-  radius_m      = 6437
 }
 ```
 

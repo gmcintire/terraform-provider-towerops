@@ -87,13 +87,19 @@ resource "towerops_device" "switch" {
 - `site_id` (String) - The ID of the site this device belongs to. Optional if `organization_id` is provided. Changing this forces a new resource.
 - `organization_id` (String) - The ID of the organization this device belongs to. Defaults to the authenticated organization if not provided. Changing this forces a new resource.
 - `name` (String) - The name of the device. If not provided, will be auto-discovered from SNMP.
-- `description` (String) - A description of the device.
-- `device_role` (String) - The device role. Must be one of: `router`, `switch`, `access_point`, `backhaul`, `server`, `other`. Defaults to `other`.
+- `description` (String) - A description of the device. Removing it from config clears it on the server.
+- `device_role` (String) - The device role. Must be one of: `router`, `switch`, `access_point`, `backhaul`, `cpe`, `server`, `other`. Defaults to `other`.
 - `monitoring_enabled` (Boolean) - Whether monitoring is enabled for this device. Default: `true`.
 - `check_interval_seconds` (Number) - How often the device is checked, in seconds. The API accepts `300` to `3600` inclusive and rejects anything outside that range. Default: `300`.
 - `snmp_enabled` (Boolean) - Whether SNMP polling is enabled for this device. Default: `false`.
 - `snmp_version` (String) - The SNMP version to use (`1`, `2c`, or `3`). Default: `"2c"`.
 - `snmp_port` (Number) - The SNMP port to use. Default: `161`.
+- `snmp_transport` (String) - The SNMP transport (`udp` or `tcp`). Unset on create inherits the site or organization default. Once set, the device keeps its own transport: removing this attribute keeps the last value, because the API has no way to return a device to the inherited transport. Only sent when `snmp_enabled = true`.
+- `snmp_community` (String, Sensitive, write-only) - The SNMP community string. Unset on create inherits the site or organization default. Removing this attribute later leaves the stored community on the device. Only sent when `snmp_enabled = true`.
+- `ping_interval_seconds` (Number) - Seconds between ping checks. Unset keeps the server's value (`60` on create).
+- `purchased_on` (String) - Purchase date (`YYYY-MM-DD`).
+- `warranty_expires_on` (String) - Warranty expiry date (`YYYY-MM-DD`).
+- `eol_on` (String) - Vendor end-of-life date (`YYYY-MM-DD`).
 
 #### SNMPv3 Fields (only used when `snmp_version = "3"`)
 

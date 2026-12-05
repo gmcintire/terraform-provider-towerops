@@ -42,14 +42,25 @@ func NewClient(token, baseURL string) *Client {
 //
 // SnmpCommunity is write-only: the API accepts it on create and update but
 // never returns it, reporting SNMPCommunitySet instead.
+//
+// Config-only fields have no `omitempty`: a nil pointer serializes as null,
+// which clears the field when Terraform config drops it. Optional+Computed
+// fields keep `omitempty` so an unset value leaves the server's value alone.
 type Site struct {
 	ID               string   `json:"id,omitempty"`
 	Name             string   `json:"name"`
-	Description      *string  `json:"description,omitempty"`
-	Location         *string  `json:"location,omitempty"`
-	Address          *string  `json:"address,omitempty"`
-	Latitude         *float64 `json:"latitude,omitempty"`
-	Longitude        *float64 `json:"longitude,omitempty"`
+	Description      *string  `json:"description"`
+	Location         *string  `json:"location"`
+	Address          *string  `json:"address"`
+	Latitude         *float64 `json:"latitude"`
+	Longitude        *float64 `json:"longitude"`
+	ContactName      *string  `json:"contact_name"`
+	ContactPhone     *string  `json:"contact_phone"`
+	AccessNotes      *string  `json:"access_notes"`
+	GateCode         *string  `json:"gate_code"`
+	PowerFeed        *string  `json:"power_feed"`
+	Landlord         *string  `json:"landlord"`
+	CircuitID        *string  `json:"circuit_id"`
 	DisplayOrder     *int     `json:"display_order,omitempty"`
 	SNMPCommunity    *string  `json:"snmp_community,omitempty"`
 	SNMPCommunitySet bool     `json:"snmp_community_set,omitempty"`
@@ -57,26 +68,37 @@ type Site struct {
 	SNMPPort         *int     `json:"snmp_port,omitempty"`
 	SNMPTransport    *string  `json:"snmp_transport,omitempty"`
 	AgentTokenID     *string  `json:"agent_token_id,omitempty"`
-	ParentSiteID     *string  `json:"parent_site_id,omitempty"`
+	ParentSiteID     *string  `json:"parent_site_id"`
+	OrganizationID   string   `json:"organization_id,omitempty"`
 	InsertedAt       string   `json:"inserted_at,omitempty"`
 }
 
 // Device represents a TowerOps device.
 //
 // The SNMPv3 passwords are write-only; the API reports whether each is set
-// through SNMPv3AuthPasswordSet and SNMPv3PrivPasswordSet.
+// through SNMPv3AuthPasswordSet and SNMPv3PrivPasswordSet. The SNMP
+// community is write-only too.
+//
+// Description and the lifecycle dates have no `omitempty`, so removing them
+// from config sends null and clears them.
 type Device struct {
 	ID                   string  `json:"id,omitempty"`
 	SiteID               *string `json:"site_id,omitempty"`
 	OrganizationID       *string `json:"organization_id,omitempty"`
 	Name                 *string `json:"name,omitempty"`
 	IPAddress            string  `json:"ip_address"`
-	Description          *string `json:"description,omitempty"`
+	Description          *string `json:"description"`
 	MonitoringEnabled    *bool   `json:"monitoring_enabled,omitempty"`
 	SNMPEnabled          *bool   `json:"snmp_enabled,omitempty"`
 	SNMPVersion          *string `json:"snmp_version,omitempty"`
 	SNMPPort             *int    `json:"snmp_port,omitempty"`
+	SNMPTransport        *string `json:"snmp_transport,omitempty"`
+	SNMPCommunity        *string `json:"snmp_community,omitempty"`
 	CheckIntervalSeconds *int    `json:"check_interval_seconds,omitempty"`
+	PingIntervalSeconds  *int    `json:"ping_interval_seconds,omitempty"`
+	PurchasedOn          *string `json:"purchased_on"`
+	WarrantyExpiresOn    *string `json:"warranty_expires_on"`
+	EOLOn                *string `json:"eol_on"`
 	DeviceRole           *string `json:"device_role,omitempty"`
 	EscalationPolicyID   *string `json:"escalation_policy_id,omitempty"`
 	// SNMPv3 fields
@@ -119,9 +141,13 @@ type Organization struct {
 	MikrotikSSHPort     *int    `json:"mikrotik_ssh_port,omitempty"`
 	MikrotikUseSSL      *bool   `json:"mikrotik_use_ssl,omitempty"`
 	DefaultAgentTokenID *string `json:"default_agent_token_id,omitempty"`
-	AlertRouting        *string `json:"alert_routing,omitempty"`
-	InsertedAt          string  `json:"inserted_at,omitempty"`
-	UpdatedAt           string  `json:"updated_at,omitempty"`
+	WeatherUnits        *string `json:"weather_units,omitempty"`
+	TemperatureUnits    *string `json:"temperature_units,omitempty"`
+	// Write-only: accepted on update, never returned.
+	AlertRouting              *string `json:"alert_routing,omitempty"`
+	DefaultEscalationPolicyID *string `json:"default_escalation_policy_id,omitempty"`
+	InsertedAt                string  `json:"inserted_at,omitempty"`
+	UpdatedAt                 string  `json:"updated_at,omitempty"`
 }
 
 // APIError is the /api/v1 error envelope:
@@ -361,13 +387,23 @@ func (c *Client) DeleteSchedule(id string) error {
 	return err
 }
 
-// EscalationPolicyAPI represents a TowerOps escalation policy.
+// Description, ack_repage_minutes and minimum_severity have no
+// `omitempty`, so removing them from config sends null and clears them.
+// handoff_notifications_mode is write-only.
 type EscalationPolicyAPI struct {
-	ID          string  `json:"id,omitempty"`
-	Name        string  `json:"name"`
-	Description *string `json:"description,omitempty"`
-	RepeatCount *int    `json:"repeat_count,omitempty"`
-	InsertedAt  string  `json:"inserted_at,omitempty"`
+	ID                       string    `json:"id,omitempty"`
+	Name                     string    `json:"name"`
+	Description              *string   `json:"description"`
+	RepeatCount              *int      `json:"repeat_count,omitempty"`
+	AckRepageMinutes         *int      `json:"ack_repage_minutes"`
+	MinimumSeverity          *int      `json:"minimum_severity"`
+	RoutingOrder             *int      `json:"routing_order,omitempty"`
+	SiteIDs                  *[]string `json:"site_ids,omitempty"`
+	DeviceRoles              *[]string `json:"device_roles,omitempty"`
+	AlertTypes               *[]string `json:"alert_types,omitempty"`
+	CheckTypes               *[]string `json:"check_types,omitempty"`
+	HandoffNotificationsMode *string   `json:"handoff_notifications_mode,omitempty"`
+	InsertedAt               string    `json:"inserted_at,omitempty"`
 }
 
 // CreateEscalationPolicy creates a new escalation policy.
@@ -464,19 +500,47 @@ type Integration struct {
 
 // integrationRequest is the create and update body for an integration.
 //
-// The controller's attribute allowlist is provider, enabled, config, api_key,
-// api_url and sync_interval_minutes, and its changeset then casts only
-// provider, enabled, settings and sync_interval_minutes. Those three fields
-// below are therefore the entire settable surface over REST today.
-type integrationRequest struct {
-	Provider            string `json:"provider"`
-	Enabled             *bool  `json:"enabled,omitempty"`
-	SyncIntervalMinutes *int   `json:"sync_interval_minutes,omitempty"`
+// integrationWithCredentials is the create/update request body. The API
+// reads vendor credentials as top-level keys and never returns them, so
+// each one is omitted when nil to keep the stored secret. Credentials named
+// in Clear are sent as explicit null, which the API reads as "delete".
+type integrationWithCredentials struct {
+	Provider            string          `json:"provider"`
+	Enabled             *bool           `json:"enabled,omitempty"`
+	SyncIntervalMinutes *int            `json:"sync_interval_minutes,omitempty"`
+	APIKey              *string         `json:"api_key,omitempty"`
+	APISecret           *string         `json:"api_secret,omitempty"`
+	APIToken            *string         `json:"api_token,omitempty"`
+	ClientID            *string         `json:"client_id,omitempty"`
+	ClientSecret        *string         `json:"client_secret,omitempty"`
+	APIURL              *string         `json:"api_url,omitempty"`
+	InstanceURL         *string         `json:"instance_url,omitempty"`
+	WebhookToken        *string         `json:"webhook_token,omitempty"`
+	WebhookKey          *string         `json:"webhook_key,omitempty"`
+	Config              map[string]bool `json:"config,omitempty"`
+	Clear               []string        `json:"-"`
+}
+
+// MarshalJSON adds an explicit null for each credential in Clear.
+func (i integrationWithCredentials) MarshalJSON() ([]byte, error) {
+	type plain integrationWithCredentials
+	raw, err := json.Marshal(plain(i))
+	if err != nil || len(i.Clear) == 0 {
+		return raw, err
+	}
+	fields := map[string]json.RawMessage{}
+	if err := json.Unmarshal(raw, &fields); err != nil {
+		return nil, err
+	}
+	for _, key := range i.Clear {
+		fields[key] = json.RawMessage("null")
+	}
+	return json.Marshal(fields)
 }
 
 // CreateIntegration creates a new integration.
-func (c *Client) CreateIntegration(integration integrationRequest) (*Integration, error) {
-	body := map[string]integrationRequest{"integration": integration}
+func (c *Client) CreateIntegration(integration integrationWithCredentials) (*Integration, error) {
+	body := map[string]integrationWithCredentials{"integration": integration}
 	respBody, err := c.doRequest(http.MethodPost, "/api/v1/integrations", body)
 	if err != nil {
 		return nil, err
@@ -494,8 +558,8 @@ func (c *Client) GetIntegration(id string) (*Integration, error) {
 }
 
 // UpdateIntegration updates an existing integration.
-func (c *Client) UpdateIntegration(id string, integration integrationRequest) (*Integration, error) {
-	body := map[string]integrationRequest{"integration": integration}
+func (c *Client) UpdateIntegration(id string, integration integrationWithCredentials) (*Integration, error) {
+	body := map[string]integrationWithCredentials{"integration": integration}
 	respBody, err := c.doRequest(http.MethodPatch, "/api/v1/integrations/"+id, body)
 	if err != nil {
 		return nil, err
@@ -509,19 +573,24 @@ func (c *Client) DeleteIntegration(id string) error {
 	return err
 }
 
-// MaintenanceWindowAPI represents a TowerOps maintenance window.
+// Reason, recurrence_rule and public_title have no `omitempty`, so
+// removing them from config sends null and clears them.
 type MaintenanceWindowAPI struct {
-	ID             string  `json:"id,omitempty"`
-	Name           string  `json:"name"`
-	Reason         *string `json:"reason,omitempty"`
-	StartsAt       string  `json:"starts_at"`
-	EndsAt         string  `json:"ends_at"`
-	Recurring      *bool   `json:"recurring,omitempty"`
-	RecurrenceRule *string `json:"recurrence_rule,omitempty"`
-	SuppressAlerts *bool   `json:"suppress_alerts,omitempty"`
-	SiteID         *string `json:"site_id,omitempty"`
-	DeviceID       *string `json:"device_id,omitempty"`
-	InsertedAt     string  `json:"inserted_at,omitempty"`
+	ID                   string  `json:"id,omitempty"`
+	Name                 string  `json:"name"`
+	Reason               *string `json:"reason"`
+	StartsAt             string  `json:"starts_at"`
+	EndsAt               string  `json:"ends_at"`
+	Recurring            *bool   `json:"recurring,omitempty"`
+	RecurrenceRule       *string `json:"recurrence_rule"`
+	Timezone             *string `json:"timezone,omitempty"`
+	SuppressAlerts       *bool   `json:"suppress_alerts,omitempty"`
+	ExcludeFromUptime    *bool   `json:"exclude_from_uptime,omitempty"`
+	AnnounceOnStatusPage *bool   `json:"announce_on_status_page,omitempty"`
+	PublicTitle          *string `json:"public_title"`
+	SiteID               *string `json:"site_id,omitempty"`
+	DeviceID             *string `json:"device_id,omitempty"`
+	InsertedAt           string  `json:"inserted_at,omitempty"`
 }
 
 // CreateMaintenanceWindow creates a new maintenance window.
@@ -610,101 +679,6 @@ func (c *Client) UpdateCheck(id string, check Check) (*Check, error) {
 // DeleteCheck deletes a check.
 func (c *Client) DeleteCheck(id string) error {
 	_, err := c.doRequest(http.MethodDelete, "/api/v1/checks/"+id, nil)
-	return err
-}
-
-// CoverageBBox is the geographic extent of a computed coverage heatmap.
-type CoverageBBox struct {
-	MinLat *float64 `json:"min_lat"`
-	MaxLat *float64 `json:"max_lat"`
-	MinLon *float64 `json:"min_lon"`
-	MaxLon *float64 `json:"max_lon"`
-}
-
-// Coverage represents an RF coverage prediction for a single antenna.
-//
-// Only SI inputs are sent. The API also accepts imperial virtual fields
-// (height_agl_ft, radius_mi, frequency_ghz and friends) but converts them to
-// SI before persisting, so a request in imperial units always reads back in
-// metric and would make every plan permanently dirty.
-type Coverage struct {
-	ID                  string   `json:"id,omitempty"`
-	Name                string   `json:"name"`
-	OrganizationID      string   `json:"organization_id,omitempty"`
-	SiteID              string   `json:"site_id,omitempty"`
-	DeviceID            *string  `json:"device_id,omitempty"`
-	AntennaSlug         string   `json:"antenna_slug"`
-	FrequencyMHz        *int     `json:"frequency_mhz,omitempty"`
-	TxPowerDBm          *float64 `json:"tx_power_dbm,omitempty"`
-	CableLossDB         *float64 `json:"cable_loss_db,omitempty"`
-	SmGainDBi           *float64 `json:"sm_gain_dbi,omitempty"`
-	HeightAGLM          *float64 `json:"height_agl_m,omitempty"`
-	HeightAboveRooftopM *float64 `json:"height_above_rooftop_m,omitempty"`
-	TxClearanceM        *float64 `json:"tx_clearance_m,omitempty"`
-	AzimuthDeg          *float64 `json:"azimuth_deg,omitempty"`
-	DowntiltDeg         *float64 `json:"downtilt_deg,omitempty"`
-	RadiusM             *int     `json:"radius_m,omitempty"`
-	CellSizeM           *int     `json:"cell_size_m,omitempty"`
-	ReceiverHeightM     *float64 `json:"receiver_height_m,omitempty"`
-	RxThresholdDBm      *float64 `json:"rx_threshold_dbm,omitempty"`
-	FoliageTuning       *int     `json:"foliage_tuning,omitempty"`
-	LatitudeOverride    *float64 `json:"latitude_override,omitempty"`
-	LongitudeOverride   *float64 `json:"longitude_override,omitempty"`
-
-	// Computed by the coverage worker.
-	Status       string        `json:"status,omitempty"`
-	ProgressPct  *int          `json:"progress_pct,omitempty"`
-	ErrorMessage *string       `json:"error_message,omitempty"`
-	ComputedAt   *string       `json:"computed_at,omitempty"`
-	PNGPath      *string       `json:"png_path,omitempty"`
-	RasterPath   *string       `json:"raster_path,omitempty"`
-	BBox         *CoverageBBox `json:"bbox,omitempty"`
-	InsertedAt   string        `json:"inserted_at,omitempty"`
-	UpdatedAt    string        `json:"updated_at,omitempty"`
-}
-
-// CreateCoverage creates a coverage and enqueues its first compute.
-func (c *Client) CreateCoverage(coverage Coverage) (*Coverage, error) {
-	body := map[string]Coverage{"coverage": coverage}
-	respBody, err := c.doRequest(http.MethodPost, "/api/v1/coverages", body)
-	if err != nil {
-		return nil, err
-	}
-	return decodeData[Coverage](respBody)
-}
-
-// GetCoverage retrieves a coverage by ID.
-func (c *Client) GetCoverage(id string) (*Coverage, error) {
-	respBody, err := c.doRequest(http.MethodGet, "/api/v1/coverages/"+id, nil)
-	if err != nil {
-		return nil, err
-	}
-	return decodeData[Coverage](respBody)
-}
-
-// UpdateCoverage updates a coverage. It does not recompute the heatmap; call
-// RecomputeCoverage for that.
-func (c *Client) UpdateCoverage(id string, coverage Coverage) (*Coverage, error) {
-	body := map[string]Coverage{"coverage": coverage}
-	respBody, err := c.doRequest(http.MethodPatch, "/api/v1/coverages/"+id, body)
-	if err != nil {
-		return nil, err
-	}
-	return decodeData[Coverage](respBody)
-}
-
-// RecomputeCoverage re-runs the compute pipeline for an existing coverage.
-func (c *Client) RecomputeCoverage(id string) (*Coverage, error) {
-	respBody, err := c.doRequest(http.MethodPost, "/api/v1/coverages/"+id+"/recompute", nil)
-	if err != nil {
-		return nil, err
-	}
-	return decodeData[Coverage](respBody)
-}
-
-// DeleteCoverage deletes a coverage.
-func (c *Client) DeleteCoverage(id string) error {
-	_, err := c.doRequest(http.MethodDelete, "/api/v1/coverages/"+id, nil)
 	return err
 }
 

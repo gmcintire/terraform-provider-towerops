@@ -23,37 +23,40 @@ type OrganizationResource struct {
 
 // OrganizationResourceModel describes the resource data model.
 //
-// The model covers every key the API returns. Two changeset fields are
-// deliberately absent: alert_routing and default_escalation_policy_id are
-// accepted on write but never returned by the show/update payload, so a
-// provider attribute for either one would read back null on every refresh
-// and leave the plan permanently dirty.
+// The model covers every key the API returns, plus two write-only settings:
+// alert_routing and default_escalation_policy_id are accepted on write but
+// never returned, so their state mirrors the configuration and Read leaves
+// them untouched.
 type OrganizationResourceModel struct {
-	ID                  types.String `tfsdk:"id"`
-	Name                types.String `tfsdk:"name"`
-	Slug                types.String `tfsdk:"slug"`
-	SubscriptionPlan    types.String `tfsdk:"subscription_plan"`
-	UseSites            types.Bool   `tfsdk:"use_sites"`
-	SNMPCommunity       types.String `tfsdk:"snmp_community"`
-	SNMPCommunitySet    types.Bool   `tfsdk:"snmp_community_set"`
-	SNMPVersion         types.String `tfsdk:"snmp_version"`
-	SNMPPort            types.Int64  `tfsdk:"snmp_port"`
-	SNMPTransport       types.String `tfsdk:"snmp_transport"`
-	SNMPv3SecurityLevel types.String `tfsdk:"snmpv3_security_level"`
-	SNMPv3Username      types.String `tfsdk:"snmpv3_username"`
-	SNMPv3AuthProtocol  types.String `tfsdk:"snmpv3_auth_protocol"`
-	SNMPv3AuthPassword  types.String `tfsdk:"snmpv3_auth_password"`
-	SNMPv3PrivProtocol  types.String `tfsdk:"snmpv3_priv_protocol"`
-	SNMPv3PrivPassword  types.String `tfsdk:"snmpv3_priv_password"`
-	MikrotikEnabled     types.Bool   `tfsdk:"mikrotik_enabled"`
-	MikrotikUsername    types.String `tfsdk:"mikrotik_username"`
-	MikrotikPassword    types.String `tfsdk:"mikrotik_password"`
-	MikrotikPort        types.Int64  `tfsdk:"mikrotik_port"`
-	MikrotikSSHPort     types.Int64  `tfsdk:"mikrotik_ssh_port"`
-	MikrotikUseSSL      types.Bool   `tfsdk:"mikrotik_use_ssl"`
-	DefaultAgentTokenID types.String `tfsdk:"default_agent_token_id"`
-	InsertedAt          types.String `tfsdk:"inserted_at"`
-	UpdatedAt           types.String `tfsdk:"updated_at"`
+	ID                        types.String `tfsdk:"id"`
+	Name                      types.String `tfsdk:"name"`
+	Slug                      types.String `tfsdk:"slug"`
+	SubscriptionPlan          types.String `tfsdk:"subscription_plan"`
+	UseSites                  types.Bool   `tfsdk:"use_sites"`
+	SNMPCommunity             types.String `tfsdk:"snmp_community"`
+	SNMPCommunitySet          types.Bool   `tfsdk:"snmp_community_set"`
+	SNMPVersion               types.String `tfsdk:"snmp_version"`
+	SNMPPort                  types.Int64  `tfsdk:"snmp_port"`
+	SNMPTransport             types.String `tfsdk:"snmp_transport"`
+	SNMPv3SecurityLevel       types.String `tfsdk:"snmpv3_security_level"`
+	SNMPv3Username            types.String `tfsdk:"snmpv3_username"`
+	SNMPv3AuthProtocol        types.String `tfsdk:"snmpv3_auth_protocol"`
+	SNMPv3AuthPassword        types.String `tfsdk:"snmpv3_auth_password"`
+	SNMPv3PrivProtocol        types.String `tfsdk:"snmpv3_priv_protocol"`
+	SNMPv3PrivPassword        types.String `tfsdk:"snmpv3_priv_password"`
+	MikrotikEnabled           types.Bool   `tfsdk:"mikrotik_enabled"`
+	MikrotikUsername          types.String `tfsdk:"mikrotik_username"`
+	MikrotikPassword          types.String `tfsdk:"mikrotik_password"`
+	MikrotikPort              types.Int64  `tfsdk:"mikrotik_port"`
+	MikrotikSSHPort           types.Int64  `tfsdk:"mikrotik_ssh_port"`
+	MikrotikUseSSL            types.Bool   `tfsdk:"mikrotik_use_ssl"`
+	DefaultAgentTokenID       types.String `tfsdk:"default_agent_token_id"`
+	WeatherUnits              types.String `tfsdk:"weather_units"`
+	TemperatureUnits          types.String `tfsdk:"temperature_units"`
+	AlertRouting              types.String `tfsdk:"alert_routing"`
+	DefaultEscalationPolicyID types.String `tfsdk:"default_escalation_policy_id"`
+	InsertedAt                types.String `tfsdk:"inserted_at"`
+	UpdatedAt                 types.String `tfsdk:"updated_at"`
 }
 
 // NewOrganizationResource creates a new organization resource.
@@ -181,6 +184,24 @@ func (r *OrganizationResource) Schema(ctx context.Context, req resource.SchemaRe
 				Description: "The identifier of the agent token new devices poll through by default.",
 				Optional:    true,
 				Computed:    true,
+			},
+			"weather_units": schema.StringAttribute{
+				Description: "Weather display units: imperial or metric. Unset keeps the server's value.",
+				Optional:    true,
+				Computed:    true,
+			},
+			"temperature_units": schema.StringAttribute{
+				Description: "Temperature display units: celsius or fahrenheit. Unset keeps the server's value.",
+				Optional:    true,
+				Computed:    true,
+			},
+			"alert_routing": schema.StringAttribute{
+				Description: "How alerts are routed, for example builtin. Write-only: the API never returns it, so Terraform cannot detect out-of-band changes.",
+				Optional:    true,
+			},
+			"default_escalation_policy_id": schema.StringAttribute{
+				Description: "Escalation policy applied when no schedule matches. Write-only: the API never returns it, so Terraform cannot detect out-of-band changes.",
+				Optional:    true,
 			},
 			"inserted_at": schema.StringAttribute{
 				Description: "The timestamp when the organization was created.",
@@ -318,6 +339,10 @@ func buildOrganizationFromModel(data *OrganizationResourceModel) Organization {
 	org.MikrotikSSHPort = orgIntPtr(data.MikrotikSSHPort)
 	org.MikrotikUseSSL = orgBoolPtr(data.MikrotikUseSSL)
 	org.DefaultAgentTokenID = orgStringPtr(data.DefaultAgentTokenID)
+	org.WeatherUnits = orgStringPtr(data.WeatherUnits)
+	org.TemperatureUnits = orgStringPtr(data.TemperatureUnits)
+	org.AlertRouting = orgStringPtr(data.AlertRouting)
+	org.DefaultEscalationPolicyID = orgStringPtr(data.DefaultEscalationPolicyID)
 
 	return org
 }
@@ -360,6 +385,8 @@ func applyOrganizationResponse(data *OrganizationResourceModel, org *Organizatio
 	data.MikrotikSSHPort = orgResolveInt64(data.MikrotikSSHPort, org.MikrotikSSHPort, planIsAuthoritative)
 	data.MikrotikUseSSL = orgResolveBool(data.MikrotikUseSSL, org.MikrotikUseSSL, planIsAuthoritative)
 	data.DefaultAgentTokenID = orgResolveString(data.DefaultAgentTokenID, org.DefaultAgentTokenID, planIsAuthoritative)
+	data.WeatherUnits = orgResolveString(data.WeatherUnits, org.WeatherUnits, planIsAuthoritative)
+	data.TemperatureUnits = orgResolveString(data.TemperatureUnits, org.TemperatureUnits, planIsAuthoritative)
 }
 
 func orgKnownString(v types.String) bool {

@@ -11,6 +11,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/int64default"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/int64planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
@@ -38,6 +39,12 @@ type DeviceResourceModel struct {
 	SNMPEnabled           types.Bool   `tfsdk:"snmp_enabled"`
 	SNMPVersion           types.String `tfsdk:"snmp_version"`
 	SNMPPort              types.Int64  `tfsdk:"snmp_port"`
+	SNMPTransport         types.String `tfsdk:"snmp_transport"`
+	SNMPCommunity         types.String `tfsdk:"snmp_community"`
+	PingIntervalSeconds   types.Int64  `tfsdk:"ping_interval_seconds"`
+	PurchasedOn           types.String `tfsdk:"purchased_on"`
+	WarrantyExpiresOn     types.String `tfsdk:"warranty_expires_on"`
+	EOLOn                 types.String `tfsdk:"eol_on"`
 	DeviceRole            types.String `tfsdk:"device_role"`
 	SNMPv3SecurityLevel   types.String `tfsdk:"snmpv3_security_level"`
 	SNMPv3Username        types.String `tfsdk:"snmpv3_username"`
@@ -130,8 +137,41 @@ func (r *DeviceResource) Schema(ctx context.Context, req resource.SchemaRequest,
 				Computed:    true,
 				Default:     int64default.StaticInt64(161),
 			},
+			"snmp_transport": schema.StringAttribute{
+				Description: "The SNMP transport (udp or tcp). Unset on create inherits the site or organization default. Once set, the device keeps its own transport: removing this attribute keeps the last value, because the API has no way to return a device to the inherited transport. Only sent when snmp_enabled is true.",
+				Optional:    true,
+				Computed:    true,
+				PlanModifiers: []planmodifier.String{
+					stringplanmodifier.UseStateForUnknown(),
+				},
+			},
+			"snmp_community": schema.StringAttribute{
+				Description: "The SNMP community string. Unset on create inherits the site or organization default. Removing this attribute later leaves the stored community on the device. Only sent when snmp_enabled is true. Write-only: the API never returns it, so Terraform cannot detect out-of-band changes.",
+				Optional:    true,
+				Sensitive:   true,
+			},
+			"ping_interval_seconds": schema.Int64Attribute{
+				Description: "Seconds between ping checks. Unset keeps the server's value (60 on create).",
+				Optional:    true,
+				Computed:    true,
+				PlanModifiers: []planmodifier.Int64{
+					int64planmodifier.UseStateForUnknown(),
+				},
+			},
+			"purchased_on": schema.StringAttribute{
+				Description: "Purchase date (YYYY-MM-DD).",
+				Optional:    true,
+			},
+			"warranty_expires_on": schema.StringAttribute{
+				Description: "Warranty expiry date (YYYY-MM-DD).",
+				Optional:    true,
+			},
+			"eol_on": schema.StringAttribute{
+				Description: "Vendor end-of-life date (YYYY-MM-DD).",
+				Optional:    true,
+			},
 			"device_role": schema.StringAttribute{
-				Description: "The device role. Valid values: router, switch, access_point, backhaul, server, other. Defaults to 'other' if not specified.",
+				Description: "The device role. Valid values: router, switch, access_point, backhaul, cpe, server, other. Defaults to 'other' if not specified.",
 				Optional:    true,
 				Computed:    true,
 			},
@@ -203,12 +243,29 @@ func deviceValueKnown(value attr.Value) bool {
 	return !value.IsNull() && !value.IsUnknown()
 }
 
+// deviceStringPtr returns the value of a known string, or nil.
+func deviceStringPtr(value types.String) *string {
+	if !deviceValueKnown(value) {
+		return nil
+	}
+	v := value.ValueString()
+	return &v
+}
+
 // deviceStringOrNull turns an optional API string into an attribute value.
 func deviceStringOrNull(value *string) types.String {
 	if value == nil {
 		return types.StringNull()
 	}
 	return types.StringValue(*value)
+}
+
+// deviceInt64OrNull turns an optional API integer into an attribute value.
+func deviceInt64OrNull(value *int) types.Int64 {
+	if value == nil {
+		return types.Int64Null()
+	}
+	return types.Int64Value(int64(*value))
 }
 
 // toAPI builds the request payload from the planned values. An unknown value
@@ -253,6 +310,15 @@ func (m *DeviceResourceModel) toAPI() Device {
 		device.CheckIntervalSeconds = &interval
 	}
 
+	if deviceValueKnown(m.PingIntervalSeconds) {
+		interval := int(m.PingIntervalSeconds.ValueInt64())
+		device.PingIntervalSeconds = &interval
+	}
+
+	device.PurchasedOn = deviceStringPtr(m.PurchasedOn)
+	device.WarrantyExpiresOn = deviceStringPtr(m.WarrantyExpiresOn)
+	device.EOLOn = deviceStringPtr(m.EOLOn)
+
 	if deviceValueKnown(m.SNMPEnabled) {
 		enabled := m.SNMPEnabled.ValueBool()
 		device.SNMPEnabled = &enabled
@@ -269,6 +335,9 @@ func (m *DeviceResourceModel) toAPI() Device {
 			port := int(m.SNMPPort.ValueInt64())
 			device.SNMPPort = &port
 		}
+
+		device.SNMPTransport = deviceStringPtr(m.SNMPTransport)
+		device.SNMPCommunity = deviceStringPtr(m.SNMPCommunity)
 
 		// SNMPv3 fields
 		if deviceValueKnown(m.SNMPv3SecurityLevel) {
@@ -349,6 +418,14 @@ func (m *DeviceResourceModel) applyWriteResponse(device *Device) {
 	// so a nil here means "not reported", not "zero".
 	if !deviceValueKnown(m.CheckIntervalSeconds) && device.CheckIntervalSeconds != nil {
 		m.CheckIntervalSeconds = types.Int64Value(int64(*device.CheckIntervalSeconds))
+	}
+
+	if !deviceValueKnown(m.PingIntervalSeconds) {
+		m.PingIntervalSeconds = deviceInt64OrNull(device.PingIntervalSeconds)
+	}
+
+	if !deviceValueKnown(m.SNMPTransport) {
+		m.SNMPTransport = deviceStringOrNull(device.SNMPTransport)
 	}
 
 	if !deviceValueKnown(m.SNMPEnabled) && device.SNMPEnabled != nil {
@@ -437,6 +514,18 @@ func (r *DeviceResource) Read(ctx context.Context, req resource.ReadRequest, res
 	if device.SNMPPort != nil {
 		data.SNMPPort = types.Int64Value(int64(*device.SNMPPort))
 	}
+
+	if device.SNMPTransport != nil {
+		data.SNMPTransport = types.StringValue(*device.SNMPTransport)
+	}
+
+	if device.PingIntervalSeconds != nil {
+		data.PingIntervalSeconds = types.Int64Value(int64(*device.PingIntervalSeconds))
+	}
+
+	data.PurchasedOn = deviceStringOrNull(device.PurchasedOn)
+	data.WarrantyExpiresOn = deviceStringOrNull(device.WarrantyExpiresOn)
+	data.EOLOn = deviceStringOrNull(device.EOLOn)
 
 	// SNMPv3 fields. The two passwords are write-only: the API never returns
 	// them, so the configured value stays untouched and the *_set booleans

@@ -5,11 +5,13 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/int64planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/setplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
@@ -24,11 +26,33 @@ type EscalationPolicyResource struct {
 
 // EscalationPolicyResourceModel describes the resource data model.
 type EscalationPolicyResourceModel struct {
-	ID          types.String `tfsdk:"id"`
-	Name        types.String `tfsdk:"name"`
-	Description types.String `tfsdk:"description"`
-	RepeatCount types.Int64  `tfsdk:"repeat_count"`
-	InsertedAt  types.String `tfsdk:"inserted_at"`
+	ID                       types.String `tfsdk:"id"`
+	Name                     types.String `tfsdk:"name"`
+	Description              types.String `tfsdk:"description"`
+	RepeatCount              types.Int64  `tfsdk:"repeat_count"`
+	AckRepageMinutes         types.Int64  `tfsdk:"ack_repage_minutes"`
+	MinimumSeverity          types.Int64  `tfsdk:"minimum_severity"`
+	RoutingOrder             types.Int64  `tfsdk:"routing_order"`
+	SiteIDs                  types.Set    `tfsdk:"site_ids"`
+	DeviceRoles              types.Set    `tfsdk:"device_roles"`
+	AlertTypes               types.Set    `tfsdk:"alert_types"`
+	CheckTypes               types.Set    `tfsdk:"check_types"`
+	HandoffNotificationsMode types.String `tfsdk:"handoff_notifications_mode"`
+	InsertedAt               types.String `tfsdk:"inserted_at"`
+}
+
+// policyFilterSet is a routing filter on an escalation policy. An empty set
+// matches everything. Unset keeps the server's current value.
+func policyFilterSet(description string) schema.SetAttribute {
+	return schema.SetAttribute{
+		Description: description + " An empty set matches all. Unset keeps the current value.",
+		ElementType: types.StringType,
+		Optional:    true,
+		Computed:    true,
+		PlanModifiers: []planmodifier.Set{
+			setplanmodifier.UseStateForUnknown(),
+		},
+	}
 }
 
 // NewEscalationPolicyResource creates a new escalation policy resource.
@@ -40,16 +64,6 @@ func (r *EscalationPolicyResource) Metadata(ctx context.Context, req resource.Me
 	resp.TypeName = req.ProviderTypeName + "_escalation_policy"
 }
 
-// Schema covers exactly the fields format_policy/1 serializes.
-//
-// handoff_notifications_mode is left out deliberately: EscalationPolicy's
-// changeset casts it, but the API never returns it, so Terraform could not
-// read the applied value back and every plan would report perpetual drift.
-//
-// Escalation rules and their targets are managed through separate nested
-// endpoints (POST /api/v1/escalation_policies/:id/rules and
-// .../rules/:rule_id/targets) that this provider does not expose yet, so a
-// policy created here has no rules until they are added in the TowerOps UI.
 func (r *EscalationPolicyResource) Schema(ctx context.Context, req resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
 		Description: "Manages a TowerOps escalation policy.",
@@ -70,12 +84,36 @@ func (r *EscalationPolicyResource) Schema(ctx context.Context, req resource.Sche
 				Optional:    true,
 			},
 			"repeat_count": schema.Int64Attribute{
-				Description: "Number of times to repeat the escalation cycle. Defaults to 3.",
+				Description: "Number of times to repeat the escalation cycle. The server default is 24.",
 				Optional:    true,
 				Computed:    true,
 				PlanModifiers: []planmodifier.Int64{
 					int64planmodifier.UseStateForUnknown(),
 				},
+			},
+			"ack_repage_minutes": schema.Int64Attribute{
+				Description: "Minutes after an acknowledgement before the alert pages again. Unset disables re-paging.",
+				Optional:    true,
+			},
+			"minimum_severity": schema.Int64Attribute{
+				Description: "Lowest alert severity this policy routes: 1 or 2. Unset routes every severity.",
+				Optional:    true,
+			},
+			"routing_order": schema.Int64Attribute{
+				Description: "Evaluation order when several policies match an alert; lower runs first. The server default is 0.",
+				Optional:    true,
+				Computed:    true,
+				PlanModifiers: []planmodifier.Int64{
+					int64planmodifier.UseStateForUnknown(),
+				},
+			},
+			"site_ids":     policyFilterSet("Sites whose alerts this policy routes."),
+			"device_roles": policyFilterSet("Device roles whose alerts this policy routes."),
+			"alert_types":  policyFilterSet("Alert types this policy routes."),
+			"check_types":  policyFilterSet("Check types whose alerts this policy routes."),
+			"handoff_notifications_mode": schema.StringAttribute{
+				Description: "When on-call handoff notifications are sent: when_in_use_by_service, always, or never. The API does not return this value; Terraform retains it in state.",
+				Optional:    true,
 			},
 			"inserted_at": schema.StringAttribute{
 				Description: "The timestamp when the escalation policy was created.",
@@ -113,18 +151,9 @@ func (r *EscalationPolicyResource) Create(ctx context.Context, req resource.Crea
 		return
 	}
 
-	policy := EscalationPolicyAPI{
-		Name: data.Name.ValueString(),
-	}
-
-	if !data.Description.IsNull() {
-		desc := data.Description.ValueString()
-		policy.Description = &desc
-	}
-
-	if !data.RepeatCount.IsNull() && !data.RepeatCount.IsUnknown() {
-		rc := int(data.RepeatCount.ValueInt64())
-		policy.RepeatCount = &rc
+	policy := buildEscalationPolicyFromModel(ctx, &data, &resp.Diagnostics)
+	if resp.Diagnostics.HasError() {
+		return
 	}
 
 	created, err := r.client.CreateEscalationPolicy(policy)
@@ -133,20 +162,7 @@ func (r *EscalationPolicyResource) Create(ctx context.Context, req resource.Crea
 		return
 	}
 
-	data.ID = types.StringValue(created.ID)
-	data.InsertedAt = types.StringValue(created.InsertedAt)
-
-	// description is optional without a default, so its state has to match the
-	// configuration exactly, and repeat_count is only taken from the response
-	// when the plan left it unset. Writing back a value the plan did not carry
-	// fails the apply with an inconsistent result.
-	if data.RepeatCount.IsNull() || data.RepeatCount.IsUnknown() {
-		if created.RepeatCount != nil {
-			data.RepeatCount = types.Int64Value(int64(*created.RepeatCount))
-		} else {
-			data.RepeatCount = types.Int64Null()
-		}
-	}
+	applyEscalationPolicyToModel(ctx, &data, created, &resp.Diagnostics)
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
 }
@@ -169,20 +185,7 @@ func (r *EscalationPolicyResource) Read(ctx context.Context, req resource.ReadRe
 		return
 	}
 
-	data.Name = types.StringValue(policy.Name)
-	data.InsertedAt = types.StringValue(policy.InsertedAt)
-
-	if policy.Description != nil {
-		data.Description = types.StringValue(*policy.Description)
-	} else {
-		data.Description = types.StringNull()
-	}
-
-	if policy.RepeatCount != nil {
-		data.RepeatCount = types.Int64Value(int64(*policy.RepeatCount))
-	} else {
-		data.RepeatCount = types.Int64Null()
-	}
+	applyEscalationPolicyToModel(ctx, &data, policy, &resp.Diagnostics)
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
 }
@@ -195,54 +198,24 @@ func (r *EscalationPolicyResource) Update(ctx context.Context, req resource.Upda
 		return
 	}
 
-	policy := EscalationPolicyAPI{
-		Name: data.Name.ValueString(),
-	}
-
-	if !data.Description.IsNull() {
-		desc := data.Description.ValueString()
-		policy.Description = &desc
-	}
-
-	if !data.RepeatCount.IsNull() && !data.RepeatCount.IsUnknown() {
-		rc := int(data.RepeatCount.ValueInt64())
-		policy.RepeatCount = &rc
+	policy := buildEscalationPolicyFromModel(ctx, &data, &resp.Diagnostics)
+	if resp.Diagnostics.HasError() {
+		return
 	}
 
 	updated, err := r.client.UpdateEscalationPolicy(data.ID.ValueString(), policy)
-	if err != nil {
-		if errors.Is(err, ErrNotFound) {
-			created, createErr := r.client.CreateEscalationPolicy(policy)
-			if createErr != nil {
-				resp.Diagnostics.AddError("Failed to create escalation policy (after 404 on update)", createErr.Error())
-				return
-			}
-			data.ID = types.StringValue(created.ID)
-			data.InsertedAt = types.StringValue(created.InsertedAt)
-			if data.RepeatCount.IsNull() || data.RepeatCount.IsUnknown() {
-				if created.RepeatCount != nil {
-					data.RepeatCount = types.Int64Value(int64(*created.RepeatCount))
-				} else {
-					data.RepeatCount = types.Int64Null()
-				}
-			}
-			resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
+	if errors.Is(err, ErrNotFound) {
+		updated, err = r.client.CreateEscalationPolicy(policy)
+		if err != nil {
+			resp.Diagnostics.AddError("Failed to create escalation policy (after 404 on update)", err.Error())
 			return
 		}
+	} else if err != nil {
 		resp.Diagnostics.AddError("Failed to update escalation policy", err.Error())
 		return
 	}
 
-	// name and description already hold their planned values, which are
-	// authoritative after apply, so only a repeat_count the plan left unset
-	// falls back to the response.
-	if data.RepeatCount.IsNull() || data.RepeatCount.IsUnknown() {
-		if updated.RepeatCount != nil {
-			data.RepeatCount = types.Int64Value(int64(*updated.RepeatCount))
-		} else {
-			data.RepeatCount = types.Int64Null()
-		}
-	}
+	applyEscalationPolicyToModel(ctx, &data, updated, &resp.Diagnostics)
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
 }
@@ -264,4 +237,45 @@ func (r *EscalationPolicyResource) Delete(ctx context.Context, req resource.Dele
 
 func (r *EscalationPolicyResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
 	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
+}
+
+// buildEscalationPolicyFromModel converts the Terraform model to the API body.
+func buildEscalationPolicyFromModel(ctx context.Context, data *EscalationPolicyResourceModel, diags *diag.Diagnostics) EscalationPolicyAPI {
+	return EscalationPolicyAPI{
+		Name:                     data.Name.ValueString(),
+		Description:              stringPtr(data.Description),
+		RepeatCount:              intPtr(data.RepeatCount),
+		AckRepageMinutes:         intPtr(data.AckRepageMinutes),
+		MinimumSeverity:          intPtr(data.MinimumSeverity),
+		RoutingOrder:             intPtr(data.RoutingOrder),
+		SiteIDs:                  stringSlicePtr(ctx, data.SiteIDs, diags),
+		DeviceRoles:              stringSlicePtr(ctx, data.DeviceRoles, diags),
+		AlertTypes:               stringSlicePtr(ctx, data.AlertTypes, diags),
+		CheckTypes:               stringSlicePtr(ctx, data.CheckTypes, diags),
+		HandoffNotificationsMode: stringPtr(data.HandoffNotificationsMode),
+	}
+}
+
+// applyEscalationPolicyToModel maps an API response onto the model.
+// handoff_notifications_mode is never returned, so it keeps its value.
+func applyEscalationPolicyToModel(ctx context.Context, data *EscalationPolicyResourceModel, policy *EscalationPolicyAPI, diags *diag.Diagnostics) {
+	data.ID = types.StringValue(policy.ID)
+	data.Name = types.StringValue(policy.Name)
+	data.InsertedAt = types.StringValue(policy.InsertedAt)
+	data.Description = stringValue(policy.Description)
+	data.RepeatCount = computedInt(data.RepeatCount, policy.RepeatCount)
+	data.AckRepageMinutes = intValue(policy.AckRepageMinutes)
+	data.MinimumSeverity = intValue(policy.MinimumSeverity)
+	data.RoutingOrder = computedInt(data.RoutingOrder, policy.RoutingOrder)
+	data.SiteIDs = stringSetValue(ctx, derefStrings(policy.SiteIDs), diags)
+	data.DeviceRoles = stringSetValue(ctx, derefStrings(policy.DeviceRoles), diags)
+	data.AlertTypes = stringSetValue(ctx, derefStrings(policy.AlertTypes), diags)
+	data.CheckTypes = stringSetValue(ctx, derefStrings(policy.CheckTypes), diags)
+}
+
+func derefStrings(p *[]string) []string {
+	if p == nil {
+		return nil
+	}
+	return *p
 }

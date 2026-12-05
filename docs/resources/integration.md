@@ -6,44 +6,42 @@ description: |-
 
 # towerops_integration (Resource)
 
-Manages a TowerOps integration with a third-party system such as PagerDuty, NetBox, Sonar, Splynx, or a MikroTik controller.
-
-~> **Credentials cannot be set through this resource.** The integrations
-endpoint filters request attributes through an allowlist of `provider`,
-`enabled`, `config`, `api_key`, `api_url`, and `sync_interval_minutes`, and
-`Integration.changeset/2` then casts only `provider`, `enabled`, `settings`,
-and `sync_interval_minutes`. Every credential key is dropped somewhere along
-that path, so `provider_type`, `enabled`, and `sync_interval_minutes` are the
-entire settable surface over REST today. Configure the integration's
-credentials in the TowerOps UI, then manage its lifecycle here.
+Manages a TowerOps integration with a third-party service such as Splynx, Sonar, PagerDuty, or a MikroTik webhook.
 
 ## Example Usage
 
-### PagerDuty
-
-```terraform
-resource "towerops_integration" "pagerduty" {
-  provider_type = "pagerduty"
-  enabled       = true
-}
-```
-
-### NetBox with a sync interval
-
-```terraform
-resource "towerops_integration" "netbox" {
-  provider_type         = "netbox"
-  enabled               = true
-  sync_interval_minutes = 15
-}
-```
-
-### Registered but paused
+### Splynx
 
 ```terraform
 resource "towerops_integration" "splynx" {
-  provider_type = "splynx"
-  enabled       = false
+  provider_type         = "splynx"
+  api_key               = var.splynx_api_key
+  api_secret            = var.splynx_api_secret
+  api_url               = "https://isp.example.com"
+  sync_interval_minutes = 60
+
+  config = {
+    write_back_notes = true
+  }
+}
+```
+
+### Sonar
+
+```terraform
+resource "towerops_integration" "sonar" {
+  provider_type = "sonar"
+  api_token     = var.sonar_api_token
+  instance_url  = "https://example.sonar.software"
+}
+```
+
+### MikroTik Webhook
+
+```terraform
+resource "towerops_integration" "mikrotik" {
+  provider_type = "mikrotik"
+  webhook_token = var.mikrotik_webhook_token
 }
 ```
 
@@ -51,12 +49,27 @@ resource "towerops_integration" "splynx" {
 
 ### Required
 
-- `provider_type` (String) - The integration provider. The API accepts exactly `preseem`, `gaiia`, `pagerduty`, `netbox`, `sonar`, `splynx`, `visp`, `uisp`, `cn_maestro`, and `mikrotik`; anything else is rejected with a `validation_error`. An organization may have only one integration per provider.
+- `provider_type` (String) - The integration provider: `preseem`, `gaiia`, `pagerduty`, `quo`, `sonar`, `splynx`, `visp`, `mikrotik`, `inbound_alerts`, `connectwise`, `halo`, `telnyx`, or `twilio`. An organization can have one integration per provider.
 
 ### Optional
 
-- `enabled` (Boolean) - Whether the integration is enabled. Defaults to `true` in this provider, which always sends the value; the API's own default for an omitted field is `false`.
-- `sync_interval_minutes` (Number) - How often the integration syncs, in minutes. Must be greater than zero. The server default is 10.
+- `enabled` (Boolean) - Whether the integration is enabled. Defaults to `true`.
+- `sync_interval_minutes` (Number) - How often the integration syncs, in minutes. Unset uses the provider's default interval.
+- `config` (Map of Boolean) - Provider-specific switches: `write_back_notes`, `include_identifiers`, `vendor_credit`, `import_adopt_names`. Merged over the stored switches. A key removed from config is set to `false`.
+
+#### Credentials
+
+The API never returns credentials. Terraform retains the configured values in state and cannot detect out-of-band changes. Removing a credential from config clears it on the server. Which keys a provider needs depends on its API.
+
+- `api_key` (String, Sensitive) - Vendor API key.
+- `api_secret` (String, Sensitive) - Vendor API secret, for key and secret providers such as Splynx.
+- `api_token` (String, Sensitive) - Vendor API token, for token providers such as Sonar.
+- `client_id` (String) - OAuth client ID, for client-credentials providers such as Halo.
+- `client_secret` (String, Sensitive) - OAuth client secret, for client-credentials providers such as Halo.
+- `api_url` (String) - Vendor API base URL.
+- `instance_url` (String) - Vendor instance URL, for providers that name it `instance_url`.
+- `webhook_token` (String, Sensitive) - Shared secret a MikroTik router presents in the `X-TowerOps-Token` header.
+- `webhook_key` (String, Sensitive) - Inbound webhook signing key.
 
 ### Read-Only
 

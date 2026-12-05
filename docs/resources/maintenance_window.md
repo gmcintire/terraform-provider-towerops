@@ -45,16 +45,18 @@ resource "towerops_maintenance_window" "router_update" {
 }
 ```
 
-### Recurring Maintenance Window
+### Recurring Window Announced on the Status Page
 
 ```terraform
-resource "towerops_maintenance_window" "weekly_reboot" {
-  name            = "Weekly Reboot Window"
-  reason          = "Rolling reboot of edge radios"
-  starts_at       = "2024-03-17T02:00:00Z"
-  ends_at         = "2024-03-17T03:00:00Z"
-  recurring       = true
-  recurrence_rule = "FREQ=WEEKLY;BYDAY=SU"
+resource "towerops_maintenance_window" "weekly_firmware" {
+  name                    = "Weekly firmware window"
+  starts_at               = "2026-01-04T08:00:00Z"
+  ends_at                 = "2026-01-04T10:00:00Z"
+  recurring               = true
+  recurrence_rule         = "FREQ=WEEKLY;BYDAY=SU"
+  timezone                = "America/Chicago"
+  announce_on_status_page = true
+  public_title            = "Scheduled network maintenance"
 }
 ```
 
@@ -69,9 +71,13 @@ resource "towerops_maintenance_window" "weekly_reboot" {
 ### Optional
 
 - `reason` (String) - The reason for the maintenance window.
-- `recurring` (Boolean) - Whether the maintenance window repeats. Defaults to `false`.
-- `recurrence_rule` (String) - An iCalendar RRULE string describing the repeat pattern (e.g. `FREQ=WEEKLY;BYDAY=SU`). Only meaningful when `recurring` is `true`.
 - `suppress_alerts` (Boolean) - Whether to suppress alerts during the window. Defaults to `true`.
+- `recurring` (Boolean) - Whether the window repeats on `recurrence_rule`. Defaults to `false`.
+- `recurrence_rule` (String) - iCalendar RRULE for a recurring window, e.g. `FREQ=WEEKLY;BYDAY=SU`.
+- `timezone` (String) - IANA time zone the recurrence is evaluated in. Defaults to `"Etc/UTC"`.
+- `exclude_from_uptime` (Boolean) - Whether downtime during the window is excluded from uptime figures. Defaults to `true`.
+- `announce_on_status_page` (Boolean) - Whether the window is announced on the public status page. Defaults to `false`.
+- `public_title` (String) - Title shown on the status page when the window is announced.
 - `site_id` (String) - The site to apply the maintenance window to. If omitted, applies to all sites.
 - `device_id` (String) - The device to apply the maintenance window to. If omitted, applies to all devices.
 

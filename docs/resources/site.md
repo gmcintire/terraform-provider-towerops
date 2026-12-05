@@ -63,11 +63,18 @@ resource "towerops_site" "tower" {
 
 ### Optional
 
-- `description` (String) - A longer description of the site. Maximum 1000 characters.
+- `description` (String) - A longer description of the site. Maximum 1000 characters. Removing it from config clears it on the server, as for every other attribute without "Computed".
 - `location` (String) - A short description of the physical location. Maximum 200 characters.
 - `address` (String) - The street address of the site. Maximum 500 characters.
-- `latitude` (Float, Computed) - The latitude of the site. Must be between -90 and 90.
-- `longitude` (Float, Computed) - The longitude of the site. Must be between -180 and 180.
+- `latitude` (Float) - The latitude of the site. Must be between -90 and 90.
+- `longitude` (Float) - The longitude of the site. Must be between -180 and 180.
+- `contact_name` (String) - Field brief: who to call about site access.
+- `contact_phone` (String) - Field brief: the site contact's phone number.
+- `access_notes` (String) - Field brief: directions and access instructions for technicians.
+- `gate_code` (String, Sensitive) - Field brief: the gate or door code.
+- `power_feed` (String) - Field brief: how the site is powered.
+- `landlord` (String) - Field brief: who owns or leases the site.
+- `circuit_id` (String) - Field brief: the backhaul circuit identifier.
 - `display_order` (Number, Computed) - The sort position of the site in TowerOps listings.
 - `snmp_community` (String, Sensitive, write-only) - The default SNMP community string for devices at this site. See "Write-only attributes" below.
 - `snmp_version` (String, Computed) - The default SNMP version for devices at this site. One of `"1"`, `"2c"`, or `"3"`.
@@ -83,6 +90,7 @@ omitted, the value TowerOps assigns is written to state.
 
 - `id` (String) - The unique identifier of the site.
 - `snmp_community_set` (Boolean) - Whether the site has an SNMP community string stored.
+- `organization_id` (String) - The ID of the organization that owns the site.
 - `inserted_at` (String) - The timestamp when the site was created.
 
 ## Write-only attributes

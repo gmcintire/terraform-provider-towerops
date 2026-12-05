@@ -10,6 +10,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
@@ -24,17 +25,21 @@ type MaintenanceWindowResource struct {
 
 // MaintenanceWindowResourceModel describes the resource data model.
 type MaintenanceWindowResourceModel struct {
-	ID             types.String `tfsdk:"id"`
-	Name           types.String `tfsdk:"name"`
-	Reason         types.String `tfsdk:"reason"`
-	StartsAt       types.String `tfsdk:"starts_at"`
-	EndsAt         types.String `tfsdk:"ends_at"`
-	Recurring      types.Bool   `tfsdk:"recurring"`
-	RecurrenceRule types.String `tfsdk:"recurrence_rule"`
-	SuppressAlerts types.Bool   `tfsdk:"suppress_alerts"`
-	SiteID         types.String `tfsdk:"site_id"`
-	DeviceID       types.String `tfsdk:"device_id"`
-	InsertedAt     types.String `tfsdk:"inserted_at"`
+	ID                   types.String `tfsdk:"id"`
+	Name                 types.String `tfsdk:"name"`
+	Reason               types.String `tfsdk:"reason"`
+	StartsAt             types.String `tfsdk:"starts_at"`
+	EndsAt               types.String `tfsdk:"ends_at"`
+	SuppressAlerts       types.Bool   `tfsdk:"suppress_alerts"`
+	Recurring            types.Bool   `tfsdk:"recurring"`
+	RecurrenceRule       types.String `tfsdk:"recurrence_rule"`
+	Timezone             types.String `tfsdk:"timezone"`
+	ExcludeFromUptime    types.Bool   `tfsdk:"exclude_from_uptime"`
+	AnnounceOnStatusPage types.Bool   `tfsdk:"announce_on_status_page"`
+	PublicTitle          types.String `tfsdk:"public_title"`
+	SiteID               types.String `tfsdk:"site_id"`
+	DeviceID             types.String `tfsdk:"device_id"`
+	InsertedAt           types.String `tfsdk:"inserted_at"`
 }
 
 // NewMaintenanceWindowResource creates a new maintenance window resource.
@@ -73,21 +78,43 @@ func (r *MaintenanceWindowResource) Schema(ctx context.Context, req resource.Sch
 				Description: "The end time of the maintenance window in ISO 8601 format (e.g. 2024-01-15T06:00:00Z).",
 				Required:    true,
 			},
-			"recurring": schema.BoolAttribute{
-				Description: "Whether the maintenance window repeats. Defaults to false.",
-				Optional:    true,
-				Computed:    true,
-				Default:     booldefault.StaticBool(false),
-			},
-			"recurrence_rule": schema.StringAttribute{
-				Description: "The recurrence rule for a repeating window, expressed as an iCalendar RRULE string (e.g. FREQ=WEEKLY;BYDAY=SU). Only meaningful when recurring is true.",
-				Optional:    true,
-			},
 			"suppress_alerts": schema.BoolAttribute{
 				Description: "Whether to suppress alerts during the maintenance window. Defaults to true.",
 				Optional:    true,
 				Computed:    true,
 				Default:     booldefault.StaticBool(true),
+			},
+			"recurring": schema.BoolAttribute{
+				Description: "Whether the window repeats on recurrence_rule. Defaults to false.",
+				Optional:    true,
+				Computed:    true,
+				Default:     booldefault.StaticBool(false),
+			},
+			"recurrence_rule": schema.StringAttribute{
+				Description: "iCalendar RRULE for a recurring window, e.g. FREQ=WEEKLY;BYDAY=SU.",
+				Optional:    true,
+			},
+			"timezone": schema.StringAttribute{
+				Description: "IANA time zone the recurrence is evaluated in. Defaults to Etc/UTC.",
+				Optional:    true,
+				Computed:    true,
+				Default:     stringdefault.StaticString("Etc/UTC"),
+			},
+			"exclude_from_uptime": schema.BoolAttribute{
+				Description: "Whether downtime during the window is excluded from uptime figures. Defaults to true.",
+				Optional:    true,
+				Computed:    true,
+				Default:     booldefault.StaticBool(true),
+			},
+			"announce_on_status_page": schema.BoolAttribute{
+				Description: "Whether the window is announced on the public status page. Defaults to false.",
+				Optional:    true,
+				Computed:    true,
+				Default:     booldefault.StaticBool(false),
+			},
+			"public_title": schema.StringAttribute{
+				Description: "Title shown on the status page when the window is announced.",
+				Optional:    true,
 			},
 			"site_id": schema.StringAttribute{
 				Description: "The site to apply the maintenance window to. If omitted, applies to all sites.",
@@ -133,62 +160,13 @@ func (r *MaintenanceWindowResource) Create(ctx context.Context, req resource.Cre
 		return
 	}
 
-	window := MaintenanceWindowAPI{
-		Name:     data.Name.ValueString(),
-		StartsAt: data.StartsAt.ValueString(),
-		EndsAt:   data.EndsAt.ValueString(),
-	}
-
-	if !data.Reason.IsNull() {
-		reason := data.Reason.ValueString()
-		window.Reason = &reason
-	}
-
-	if !data.Recurring.IsNull() && !data.Recurring.IsUnknown() {
-		recurring := data.Recurring.ValueBool()
-		window.Recurring = &recurring
-	}
-
-	if !data.RecurrenceRule.IsNull() {
-		rule := data.RecurrenceRule.ValueString()
-		window.RecurrenceRule = &rule
-	}
-
-	if !data.SuppressAlerts.IsNull() && !data.SuppressAlerts.IsUnknown() {
-		suppress := data.SuppressAlerts.ValueBool()
-		window.SuppressAlerts = &suppress
-	}
-
-	if !data.SiteID.IsNull() {
-		siteID := data.SiteID.ValueString()
-		window.SiteID = &siteID
-	}
-
-	if !data.DeviceID.IsNull() {
-		deviceID := data.DeviceID.ValueString()
-		window.DeviceID = &deviceID
-	}
-
-	created, err := r.client.CreateMaintenanceWindow(window)
+	created, err := r.client.CreateMaintenanceWindow(buildMaintenanceWindowFromModel(&data))
 	if err != nil {
 		resp.Diagnostics.AddError("Failed to create maintenance window", err.Error())
 		return
 	}
 
-	data.ID = types.StringValue(created.ID)
-	data.InsertedAt = types.StringValue(created.InsertedAt)
-
-	// recurring and suppress_alerts both carry a default, so their planned
-	// values are always known. Only fall back to the API response when the plan
-	// left them unset: overwriting a known planned value makes Terraform report
-	// an inconsistent result after apply. Drift is picked up by Read instead.
-	if (data.Recurring.IsNull() || data.Recurring.IsUnknown()) && created.Recurring != nil {
-		data.Recurring = types.BoolValue(*created.Recurring)
-	}
-
-	if (data.SuppressAlerts.IsNull() || data.SuppressAlerts.IsUnknown()) && created.SuppressAlerts != nil {
-		data.SuppressAlerts = types.BoolValue(*created.SuppressAlerts)
-	}
+	applyMaintenanceWindowToModel(&data, created)
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
 }
@@ -211,42 +189,10 @@ func (r *MaintenanceWindowResource) Read(ctx context.Context, req resource.ReadR
 		return
 	}
 
-	data.Name = types.StringValue(window.Name)
+	applyMaintenanceWindowToModel(&data, window)
+	// A refresh takes the server's times so out-of-band edits show as drift.
 	data.StartsAt = types.StringValue(window.StartsAt)
 	data.EndsAt = types.StringValue(window.EndsAt)
-	data.InsertedAt = types.StringValue(window.InsertedAt)
-
-	if window.Reason != nil {
-		data.Reason = types.StringValue(*window.Reason)
-	} else {
-		data.Reason = types.StringNull()
-	}
-
-	if window.Recurring != nil {
-		data.Recurring = types.BoolValue(*window.Recurring)
-	}
-
-	if window.RecurrenceRule != nil {
-		data.RecurrenceRule = types.StringValue(*window.RecurrenceRule)
-	} else {
-		data.RecurrenceRule = types.StringNull()
-	}
-
-	if window.SuppressAlerts != nil {
-		data.SuppressAlerts = types.BoolValue(*window.SuppressAlerts)
-	}
-
-	if window.SiteID != nil {
-		data.SiteID = types.StringValue(*window.SiteID)
-	} else {
-		data.SiteID = types.StringNull()
-	}
-
-	if window.DeviceID != nil {
-		data.DeviceID = types.StringValue(*window.DeviceID)
-	} else {
-		data.DeviceID = types.StringNull()
-	}
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
 }
@@ -259,75 +205,21 @@ func (r *MaintenanceWindowResource) Update(ctx context.Context, req resource.Upd
 		return
 	}
 
-	window := MaintenanceWindowAPI{
-		Name:     data.Name.ValueString(),
-		StartsAt: data.StartsAt.ValueString(),
-		EndsAt:   data.EndsAt.ValueString(),
-	}
-
-	if !data.Reason.IsNull() {
-		reason := data.Reason.ValueString()
-		window.Reason = &reason
-	}
-
-	if !data.Recurring.IsNull() && !data.Recurring.IsUnknown() {
-		recurring := data.Recurring.ValueBool()
-		window.Recurring = &recurring
-	}
-
-	if !data.RecurrenceRule.IsNull() {
-		rule := data.RecurrenceRule.ValueString()
-		window.RecurrenceRule = &rule
-	}
-
-	if !data.SuppressAlerts.IsNull() && !data.SuppressAlerts.IsUnknown() {
-		suppress := data.SuppressAlerts.ValueBool()
-		window.SuppressAlerts = &suppress
-	}
-
-	if !data.SiteID.IsNull() {
-		siteID := data.SiteID.ValueString()
-		window.SiteID = &siteID
-	}
-
-	if !data.DeviceID.IsNull() {
-		deviceID := data.DeviceID.ValueString()
-		window.DeviceID = &deviceID
-	}
+	window := buildMaintenanceWindowFromModel(&data)
 
 	updated, err := r.client.UpdateMaintenanceWindow(data.ID.ValueString(), window)
-	if err != nil {
-		if errors.Is(err, ErrNotFound) {
-			created, createErr := r.client.CreateMaintenanceWindow(window)
-			if createErr != nil {
-				resp.Diagnostics.AddError("Failed to create maintenance window (after 404 on update)", createErr.Error())
-				return
-			}
-			data.ID = types.StringValue(created.ID)
-			data.InsertedAt = types.StringValue(created.InsertedAt)
-			if (data.Recurring.IsNull() || data.Recurring.IsUnknown()) && created.Recurring != nil {
-				data.Recurring = types.BoolValue(*created.Recurring)
-			}
-			if (data.SuppressAlerts.IsNull() || data.SuppressAlerts.IsUnknown()) && created.SuppressAlerts != nil {
-				data.SuppressAlerts = types.BoolValue(*created.SuppressAlerts)
-			}
-			resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
+	if errors.Is(err, ErrNotFound) {
+		updated, err = r.client.CreateMaintenanceWindow(window)
+		if err != nil {
+			resp.Diagnostics.AddError("Failed to create maintenance window (after 404 on update)", err.Error())
 			return
 		}
+	} else if err != nil {
 		resp.Diagnostics.AddError("Failed to update maintenance window", err.Error())
 		return
 	}
 
-	// Every configured attribute already holds its planned value, which is
-	// authoritative here, so the update response is only consulted for the
-	// defaulted booleans the plan left unset.
-	if (data.Recurring.IsNull() || data.Recurring.IsUnknown()) && updated.Recurring != nil {
-		data.Recurring = types.BoolValue(*updated.Recurring)
-	}
-
-	if (data.SuppressAlerts.IsNull() || data.SuppressAlerts.IsUnknown()) && updated.SuppressAlerts != nil {
-		data.SuppressAlerts = types.BoolValue(*updated.SuppressAlerts)
-	}
+	applyMaintenanceWindowToModel(&data, updated)
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &data)...)
 }
@@ -349,4 +241,49 @@ func (r *MaintenanceWindowResource) Delete(ctx context.Context, req resource.Del
 
 func (r *MaintenanceWindowResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
 	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
+}
+
+// buildMaintenanceWindowFromModel converts the Terraform model to the API body.
+func buildMaintenanceWindowFromModel(data *MaintenanceWindowResourceModel) MaintenanceWindowAPI {
+	return MaintenanceWindowAPI{
+		Name:                 data.Name.ValueString(),
+		StartsAt:             data.StartsAt.ValueString(),
+		EndsAt:               data.EndsAt.ValueString(),
+		Reason:               stringPtr(data.Reason),
+		Recurring:            boolPtr(data.Recurring),
+		RecurrenceRule:       stringPtr(data.RecurrenceRule),
+		Timezone:             stringPtr(data.Timezone),
+		SuppressAlerts:       boolPtr(data.SuppressAlerts),
+		ExcludeFromUptime:    boolPtr(data.ExcludeFromUptime),
+		AnnounceOnStatusPage: boolPtr(data.AnnounceOnStatusPage),
+		PublicTitle:          stringPtr(data.PublicTitle),
+		SiteID:               stringPtr(data.SiteID),
+		DeviceID:             stringPtr(data.DeviceID),
+	}
+}
+
+// applyMaintenanceWindowToModel maps an API response onto the model.
+// After a write, starts_at and ends_at keep their configured spelling,
+// because the API may render the same instant differently; Read refreshes
+// them.
+func applyMaintenanceWindowToModel(data *MaintenanceWindowResourceModel, window *MaintenanceWindowAPI) {
+	data.ID = types.StringValue(window.ID)
+	data.Name = types.StringValue(window.Name)
+	data.InsertedAt = types.StringValue(window.InsertedAt)
+	if data.StartsAt.IsNull() || data.StartsAt.IsUnknown() {
+		data.StartsAt = types.StringValue(window.StartsAt)
+	}
+	if data.EndsAt.IsNull() || data.EndsAt.IsUnknown() {
+		data.EndsAt = types.StringValue(window.EndsAt)
+	}
+	data.Reason = stringValue(window.Reason)
+	data.Recurring = computedBool(data.Recurring, window.Recurring)
+	data.RecurrenceRule = stringValue(window.RecurrenceRule)
+	data.Timezone = computedString(data.Timezone, window.Timezone)
+	data.SuppressAlerts = computedBool(data.SuppressAlerts, window.SuppressAlerts)
+	data.ExcludeFromUptime = computedBool(data.ExcludeFromUptime, window.ExcludeFromUptime)
+	data.AnnounceOnStatusPage = computedBool(data.AnnounceOnStatusPage, window.AnnounceOnStatusPage)
+	data.PublicTitle = stringValue(window.PublicTitle)
+	data.SiteID = stringValue(window.SiteID)
+	data.DeviceID = stringValue(window.DeviceID)
 }

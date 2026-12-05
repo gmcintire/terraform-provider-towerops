@@ -10,8 +10,6 @@ Manages a TowerOps escalation policy. Escalation policies define how alerts are 
 
 ~> **Note:** Escalation rules and their targets are managed through separate nested endpoints (`POST /api/v1/escalation_policies/:id/rules` and `POST /api/v1/escalation_policies/:id/rules/:rule_id/targets`) that this provider does not expose yet. A policy created here has no rules until they are added in the TowerOps UI, and an alert routed to a policy without rules notifies nobody.
 
-~> **Note:** `handoff_notifications_mode` is not exposed. The API accepts it on write but never returns it, so Terraform could not read the applied value back and every plan would report perpetual drift.
-
 ## Example Usage
 
 ### Basic Escalation Policy
@@ -32,6 +30,19 @@ resource "towerops_escalation_policy" "critical" {
 }
 ```
 
+### Routing Backhaul Alerts
+
+```terraform
+resource "towerops_escalation_policy" "backhaul" {
+  name               = "Backhaul"
+  routing_order      = 10
+  minimum_severity   = 2
+  ack_repage_minutes = 30
+  device_roles       = ["backhaul"]
+  site_ids           = [towerops_site.hilltop.id]
+}
+```
+
 ## Schema
 
 ### Required
@@ -41,7 +52,17 @@ resource "towerops_escalation_policy" "critical" {
 ### Optional
 
 - `description` (String) - A description of the escalation policy.
-- `repeat_count` (Number) - Number of times to repeat the escalation cycle. Defaults to `3`.
+- `repeat_count` (Number) - Number of times to repeat the escalation cycle. The server default is `24`.
+- `ack_repage_minutes` (Number) - Minutes after an acknowledgement before the alert pages again. Unset disables re-paging.
+- `minimum_severity` (Number) - Lowest alert severity this policy routes: `1` or `2`. Unset routes every severity.
+- `routing_order` (Number) - Evaluation order when several policies match an alert; lower runs first. The server default is `0`.
+- `site_ids` (Set of String) - Sites whose alerts this policy routes. An empty set matches all sites.
+- `device_roles` (Set of String) - Device roles whose alerts this policy routes. An empty set matches all roles.
+- `alert_types` (Set of String) - Alert types this policy routes. An empty set matches all types.
+- `check_types` (Set of String) - Check types whose alerts this policy routes. An empty set matches all types.
+- `handoff_notifications_mode` (String) - When on-call handoff notifications are sent: `when_in_use_by_service`, `always`, or `never`. The API does not return this value; Terraform retains it in state.
+
+Unset routing filters keep their current server value.
 
 ### Read-Only
 
