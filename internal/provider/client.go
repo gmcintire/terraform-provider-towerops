@@ -42,14 +42,25 @@ func NewClient(token, baseURL string) *Client {
 //
 // SnmpCommunity is write-only: the API accepts it on create and update but
 // never returns it, reporting SNMPCommunitySet instead.
+//
+// Config-only fields have no `omitempty`: a nil pointer serializes as null,
+// which clears the field when Terraform config drops it. Optional+Computed
+// fields keep `omitempty` so an unset value leaves the server's value alone.
 type Site struct {
 	ID               string   `json:"id,omitempty"`
 	Name             string   `json:"name"`
-	Description      *string  `json:"description,omitempty"`
-	Location         *string  `json:"location,omitempty"`
-	Address          *string  `json:"address,omitempty"`
-	Latitude         *float64 `json:"latitude,omitempty"`
-	Longitude        *float64 `json:"longitude,omitempty"`
+	Description      *string  `json:"description"`
+	Location         *string  `json:"location"`
+	Address          *string  `json:"address"`
+	Latitude         *float64 `json:"latitude"`
+	Longitude        *float64 `json:"longitude"`
+	ContactName      *string  `json:"contact_name"`
+	ContactPhone     *string  `json:"contact_phone"`
+	AccessNotes      *string  `json:"access_notes"`
+	GateCode         *string  `json:"gate_code"`
+	PowerFeed        *string  `json:"power_feed"`
+	Landlord         *string  `json:"landlord"`
+	CircuitID        *string  `json:"circuit_id"`
 	DisplayOrder     *int     `json:"display_order,omitempty"`
 	SNMPCommunity    *string  `json:"snmp_community,omitempty"`
 	SNMPCommunitySet bool     `json:"snmp_community_set,omitempty"`
@@ -57,7 +68,8 @@ type Site struct {
 	SNMPPort         *int     `json:"snmp_port,omitempty"`
 	SNMPTransport    *string  `json:"snmp_transport,omitempty"`
 	AgentTokenID     *string  `json:"agent_token_id,omitempty"`
-	ParentSiteID     *string  `json:"parent_site_id,omitempty"`
+	ParentSiteID     *string  `json:"parent_site_id"`
+	OrganizationID   string   `json:"organization_id,omitempty"`
 	InsertedAt       string   `json:"inserted_at,omitempty"`
 }
 

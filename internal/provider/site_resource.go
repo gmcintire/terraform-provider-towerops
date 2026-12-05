@@ -31,6 +31,14 @@ type SiteResourceModel struct {
 	Address          types.String  `tfsdk:"address"`
 	Latitude         types.Float64 `tfsdk:"latitude"`
 	Longitude        types.Float64 `tfsdk:"longitude"`
+	ContactName      types.String  `tfsdk:"contact_name"`
+	ContactPhone     types.String  `tfsdk:"contact_phone"`
+	AccessNotes      types.String  `tfsdk:"access_notes"`
+	GateCode         types.String  `tfsdk:"gate_code"`
+	PowerFeed        types.String  `tfsdk:"power_feed"`
+	Landlord         types.String  `tfsdk:"landlord"`
+	CircuitID        types.String  `tfsdk:"circuit_id"`
+	OrganizationID   types.String  `tfsdk:"organization_id"`
 	DisplayOrder     types.Int64   `tfsdk:"display_order"`
 	SNMPCommunity    types.String  `tfsdk:"snmp_community"`
 	SNMPCommunitySet types.Bool    `tfsdk:"snmp_community_set"`
@@ -79,14 +87,48 @@ func (r *SiteResource) Schema(ctx context.Context, req resource.SchemaRequest, r
 				Optional:    true,
 			},
 			"latitude": schema.Float64Attribute{
-				Description: "The latitude of the site (-90 to 90).",
+				Description: "The latitude of the site (-90 to 90). Removing it from config clears it on the server.",
 				Optional:    true,
-				Computed:    true,
 			},
 			"longitude": schema.Float64Attribute{
-				Description: "The longitude of the site (-180 to 180).",
+				Description: "The longitude of the site (-180 to 180). Removing it from config clears it on the server.",
 				Optional:    true,
+			},
+			"contact_name": schema.StringAttribute{
+				Description: "Field brief: who to call about site access.",
+				Optional:    true,
+			},
+			"contact_phone": schema.StringAttribute{
+				Description: "Field brief: the site contact's phone number.",
+				Optional:    true,
+			},
+			"access_notes": schema.StringAttribute{
+				Description: "Field brief: directions and access instructions for technicians.",
+				Optional:    true,
+			},
+			"gate_code": schema.StringAttribute{
+				Description: "Field brief: the gate or door code.",
+				Optional:    true,
+				Sensitive:   true,
+			},
+			"power_feed": schema.StringAttribute{
+				Description: "Field brief: how the site is powered.",
+				Optional:    true,
+			},
+			"landlord": schema.StringAttribute{
+				Description: "Field brief: who owns or leases the site.",
+				Optional:    true,
+			},
+			"circuit_id": schema.StringAttribute{
+				Description: "Field brief: the backhaul circuit identifier.",
+				Optional:    true,
+			},
+			"organization_id": schema.StringAttribute{
+				Description: "The ID of the organization that owns the site.",
 				Computed:    true,
+				PlanModifiers: []planmodifier.String{
+					stringplanmodifier.UseStateForUnknown(),
+				},
 			},
 			"display_order": schema.Int64Attribute{
 				Description: "The sort position of the site in TowerOps listings.",
@@ -276,6 +318,13 @@ func buildSiteFromModel(data *SiteResourceModel) Site {
 		v := data.Longitude.ValueFloat64()
 		site.Longitude = &v
 	}
+	site.ContactName = siteStringPtr(data.ContactName)
+	site.ContactPhone = siteStringPtr(data.ContactPhone)
+	site.AccessNotes = siteStringPtr(data.AccessNotes)
+	site.GateCode = siteStringPtr(data.GateCode)
+	site.PowerFeed = siteStringPtr(data.PowerFeed)
+	site.Landlord = siteStringPtr(data.Landlord)
+	site.CircuitID = siteStringPtr(data.CircuitID)
 	if !data.DisplayOrder.IsNull() && !data.DisplayOrder.IsUnknown() {
 		v := int(data.DisplayOrder.ValueInt64())
 		site.DisplayOrder = &v
@@ -331,6 +380,14 @@ func applySiteResponse(data *SiteResourceModel, site *Site) {
 	data.SNMPTransport = siteStringState(site.SNMPTransport)
 	data.AgentTokenID = siteStringState(site.AgentTokenID)
 	data.ParentSiteID = siteStringState(site.ParentSiteID)
+	data.ContactName = siteStringState(site.ContactName)
+	data.ContactPhone = siteStringState(site.ContactPhone)
+	data.AccessNotes = siteStringState(site.AccessNotes)
+	data.GateCode = siteStringState(site.GateCode)
+	data.PowerFeed = siteStringState(site.PowerFeed)
+	data.Landlord = siteStringState(site.Landlord)
+	data.CircuitID = siteStringState(site.CircuitID)
+	data.OrganizationID = siteOrganizationID(site)
 }
 
 // applySiteResponseToPlan fills in the values Terraform does not already know,
@@ -345,13 +402,8 @@ func applySiteResponseToPlan(data *SiteResourceModel, site *Site) {
 	data.ID = types.StringValue(site.ID)
 	data.InsertedAt = types.StringValue(site.InsertedAt)
 	data.SNMPCommunitySet = types.BoolValue(site.SNMPCommunitySet)
+	data.OrganizationID = siteOrganizationID(site)
 
-	if siteValueUnset(data.Latitude) {
-		data.Latitude = siteFloat64State(site.Latitude)
-	}
-	if siteValueUnset(data.Longitude) {
-		data.Longitude = siteFloat64State(site.Longitude)
-	}
 	if siteValueUnset(data.DisplayOrder) {
 		data.DisplayOrder = siteInt64State(site.DisplayOrder)
 	}
@@ -374,6 +426,24 @@ func applySiteResponseToPlan(data *SiteResourceModel, site *Site) {
 // during Create or Update.
 func siteValueUnset(value attr.Value) bool {
 	return value.IsNull() || value.IsUnknown()
+}
+
+// siteOrganizationID maps a missing organization ID to null.
+func siteOrganizationID(site *Site) types.String {
+	if site.OrganizationID == "" {
+		return types.StringNull()
+	}
+	return types.StringValue(site.OrganizationID)
+}
+
+// siteStringPtr returns nil for a null or unknown value, which a field
+// without `omitempty` sends as null.
+func siteStringPtr(value types.String) *string {
+	if value.IsNull() || value.IsUnknown() {
+		return nil
+	}
+	v := value.ValueString()
+	return &v
 }
 
 func siteStringState(value *string) types.String {
